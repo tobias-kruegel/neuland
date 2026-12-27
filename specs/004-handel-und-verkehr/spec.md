@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-27
 
-**Status**: Draft
+**Status**: Umgesetzt
 
 **Input**: User description: "Eigene Frachter und Zeppeline. Jeder Hafen hat andere Preise, und auf See lauern Schmuggler."
 

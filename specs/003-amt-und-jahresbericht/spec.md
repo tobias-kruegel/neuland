@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-27
 
-**Status**: Draft
+**Status**: Umgesetzt
 
 **Input**: User description: "Jahresbericht, Steuern, Kornpreis und Volkslaune. Du steigst vom Siedler bis zum Präsidenten auf."
 
@@ -72,7 +72,7 @@ Vom Siedler werde ich Schritt für Schritt Präsident.
 - **FR-006**: Volkslaune MUSS zwischen 0 und 100 liegen, sich allmählich ändern und in benannte Ursachen aufgeschlüsselt sein.
 - **FR-007**: Volkslaune MUSS als Wort erscheinen: Aufgebracht, Unzufrieden, Gelassen, Zufrieden, Begeistert.
 - **FR-008**: Volkslaune MUSS Zuzug und Aufstieg der Häuser beeinflussen.
-- **FR-009**: Es MUSS sieben Ränge geben: Siedler, Vorsteher, Bürgermeister, Landrätin/Landrat, Gouverneur, Minister, Präsident.
+- **FR-009**: Es MUSS sieben Ränge geben: Siedler, Vorsteher, Bürgermeister, Landrat, Gouverneur, Minister, Präsident.
 - **FR-010**: Jeder Rang MUSS sichtbare Bedingungen und eine Prämie haben.
 - **FR-011**: Das Präsidentenamt MUSS zusätzlich den Vertrag „Meeresfrieden“ (Feature 006) voraussetzen.
 - **FR-012**: Sieg und Niederlage MÜSSEN mit Begründung und Rückblick angezeigt werden.

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-27
 
-**Status**: Draft
+**Status**: Umgesetzt
 
 **Input**: User description: "Spiel mit anderem Namen, ohne das Wort Krieg. Kopfleiste mit Jahreszeit, Jahr, Kasse, Einwohnern, Volkslaune und Meeresspiegel."
 

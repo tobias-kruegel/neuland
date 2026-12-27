@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-27
 
-**Status**: Draft
+**Status**: Umgesetzt
 
 **Input**: User description: "Erfindungen und Verträge. Alle verhandeln mit: Wie tief darf das Meer noch sinken?"
 

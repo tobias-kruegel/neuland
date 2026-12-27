@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-27
 
-**Status**: Draft
+**Status**: Umgesetzt
 
 **Input**: User description: "Parzellen ersteigern, bohren, Rivalen sabotieren. Minispiele: Bohrkopf lenken, Brand löschen. Auktion: Parzelle 14, frisch trockengefallen, Salz sicher, Öl vermutet, Konsul Brandt bietet mit; Erhöhen oder Aussteigen."
 

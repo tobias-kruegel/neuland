@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-27
 
-**Status**: Draft
+**Status**: Umgesetzt
 
 **Input**: User description: "Inseln besiedeln, Warenketten vom Salz bis zum Radio aufbauen, immer anspruchsvollere Bürger versorgen."
 

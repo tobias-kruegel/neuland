@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-27
 
-**Status**: Draft
+**Status**: Umgesetzt
 
 **Input**: User description: "1931 senkt ein Riesendamm das Meer, Jahr für Jahr. Meeresboden wird Bauland, Häfen fallen trocken. Bitte mit realistischerer Grafik als im Skribble und ohne Urheberrechte zu verletzen."
 
