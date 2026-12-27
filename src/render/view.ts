@@ -201,6 +201,14 @@ export class View {
   }
   private syncCity(s: GameState) {
     this.terrain.applyBuildings(s);
+    // Wracks weichen, sobald dort gebaut wird
+    const occ = occupancy(s);
+    for (const g of this.wrecks.children) {
+      const x = Math.floor(tx(g.position.x)), z = Math.floor(tx(g.position.z));
+      let free = true;
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if ((occ[(z + j) * N + x + i] ?? 0) > 0) free = false;
+      g.visible = free;
+    }
     const groups = new Map<string, { model: Model; list: Building[] }>();
     for (const b of s.buildings) {
       const v = Math.floor(hash2(b.x, b.z, 3) * VARIANTS), key = b.kind === 'haus' ? `haus:${b.tier}:${v}` : b.kind;
@@ -439,6 +447,7 @@ export class View {
     this.marker.position.set(wx(b.x + n / 2), meanHeight(s, b.x, b.z, n) * M + 0.12, wx(b.z + n / 2));
     this.marker.scale.setScalar(n * TILE * 0.68);
   }
+  readonly damZ = DAM_Z;
   overlay = 0;
   selectedParcel: number | null = null;
   private overlayKey = '';
