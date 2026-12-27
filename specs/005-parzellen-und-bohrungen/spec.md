@@ -95,6 +95,7 @@ Ich beauftrage heimliche Aktionen und riskiere, ertappt zu werden.
 - **FR-012**: Beide Minispiele MÜSSEN sich überspringen lassen und ohne Tastatur spielbar sein.
 - **FR-013**: Es MÜSSEN drei heimliche Aktionen bereitstehen: Gerücht streuen, Gestänge lockern, Karten abzeichnen.
 - **FR-014**: Rivalen mit schlechtem Verhältnis MÜSSEN ihrerseits Streiche spielen können; der Vertrag „Nichteinmischung“ schließt das aus.
+- **FR-015**: Bei gutem Verhältnis MUSS ein Rivale eine Parzelle gegen Aufpreis verkaufen und räumen, damit Land nie endgültig verloren ist.
 
 ### Key Entities
 
