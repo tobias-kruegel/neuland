@@ -215,7 +215,7 @@ function yearEnd(s: GameState) {
   if (s.won) return;
   if (promoted === RANKS.length - 1) {
     s.won = true;
-    push(s, { type: 'end', won: true, reason: `Nach ${yearIndex(s)} Jahren wählt dich das Neuland zum Präsidenten.` });
+    push(s, { type: 'end', won: true, reason: `Nach ${yearIndex(s)} Jahren wählt dich das Neuland ins Präsidentenamt.` });
   } else if (s.debtYears >= 2 || s.angryYears >= 2) {
     s.over = true;
     push(s, { type: 'end', won: false, reason: s.debtYears >= 2 ? 'Zwei Jahre in Folge mehr als 10.000 Kronen Schulden: Die Bank übernimmt die Insel.' : 'Zwei Jahre in Folge tiefer Unmut: Die Bewohner wählen dich ab.' });
