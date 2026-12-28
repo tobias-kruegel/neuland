@@ -84,7 +84,7 @@ const parts = {
     await b('Amt').click(); await p.locator('input[data-key=steuer]').fill('14'); await shot('amt'); await b('Festlegen').click();
     ok('Steuersatz geändert', Math.abs((await s(() => window.app.s.taxRate)) - 0.14) < 1e-9); await p.keyboard.press('Escape');
     await b('Diplomatie').click(); const r0 = await s(() => window.app.s.rivals.brandt.relation); await b('Geschenk').click(); ok('Geschenk hebt das Verhältnis', (await s(() => window.app.s.rivals.brandt.relation)) > r0);
-    await p.locator('summary').first().click(); await shot('diplomatie'); await b('Karten abzeichnen').click(); ok('Heimliche Aktion ausgeführt', (await s(() => window.app.s.done.streich)) === 1); await p.keyboard.press('Escape');
+    await p.locator('summary').first().click(); await p.waitForTimeout(700); ok('Aufgeklapptes bleibt offen', await s(() => document.querySelector('dialog details').open)); await shot('diplomatie'); await b('Karten abzeichnen').click(); ok('Heimliche Aktion ausgeführt', (await s(() => window.app.s.done.streich)) === 1); await p.keyboard.press('Escape');
     await b('Erfindungen').click(); ok('Sperrgrund steht am Knopf', (await p.locator('dialog').innerText()).includes('Braucht eine Akademie')); await shot('erfindungen'); await p.keyboard.press('Escape');
     // Auktion
     await b('Parzellen').click();
@@ -148,6 +148,33 @@ const parts = {
     await p.waitForTimeout(2500); const fps = await s(() => new Promise((r) => { const a = window.app, n = a.view.frames, t = performance.now(); setTimeout(() => r(((a.view.frames - n) / (performance.now() - t)) * 1000), 2500); }));
     ok(`Große Stadt flüssig (${fps.toFixed(0)} Bilder/s, längstes Bild ${slow.toFixed(0)} ms)`, fps >= 45 && f0 > 0, { fps, slow });
     for (const q of ['niedrig', 'mittel']) { await s((x) => window.app.setQuality(x), q); await p.waitForTimeout(700); await shot('stufe-' + q); }
+    ok('Keine Fehler in der Konsole', !errors.length, errors);
+  },
+  async leben() {
+    const { p, errors } = await open({ width: 1920, height: 1080 }), { ok, shot, s, b } = tool('leben', p);
+    await b('Neues Spiel').click(); await s(() => { window.app.speed = 0; }); await p.waitForTimeout(600);
+    const small = await s(() => { const l = window.app.view.life; return { ...l.stats(), langsam: l.cars.filter((c) => ['wagen', 'rad', 'karren'].includes(c.kind)).length }; });
+    ok('Auch am Anfang sind Menschen und Wagen unterwegs', small.unterwegs >= 15 && small.fahrzeuge >= 2, small);
+    await s(async () => { const a = window.app, { playBot } = await import('/tests/bot.ts'), g = playBot(7, 8); g.pending = []; a.reset(g); a.speed = 0; a.view.focus(62, 80, 24); a.paint(); });
+    await p.waitForTimeout(2200); await shot('strasse');
+    const big = await s(() => { const l = window.app.view.life; return { ...l.stats(), arten: new Set(l.cars.map((c) => c.kind)).size, folk: new Set(l.walkers.map((w) => w.kind)).size }; });
+    ok(`SC-001: ${big.menschen} Menschen und ${big.fahrzeuge} Fahrzeuge in der Stadt`, big.unterwegs >= 300 && big.fahrzeuge >= 40 && big.arten >= 5 && big.folk >= 5 && big.boote > 0 && big.tiere > 0, big);
+    const drive = await s(async () => { // eine Minute Verkehr im Zeitraffer
+      const a = window.app, v = a.view, l = v.life, { pathPose } = await import('/src/render/roads.ts'), { serialize } = await import('/src/sim/save.ts'), before = serialize(a.s), at = () => l.cars.map((c) => c.t * 100 + c.d), first = at(), ids = l.cars.map((c) => c.id), P = {};
+      let off = 0, bump = 0, n = 0; const seen = new Set(), t0 = performance.now(); let used = 0;
+      for (let k = 0; k < 1200; k++) {
+        const q = performance.now(); l.update(a.s, 0.05, k * 0.05, { x: v.cam.x, z: v.cam.z, dist: 60 }, 0, v.where); used += performance.now() - q;
+        for (const c of l.cars) { if (!l.net.road[c.t] || c.off < 0) off++; if (c.now > 0.05) seen.add(c.id); }
+        if (k % 20 === 0) { const w = l.cars.map((c) => { pathPose(c.din, c.dout, c.off, c.d, P); return [(c.t % 128) * 2 + P.x, Math.floor(c.t / 128) * 2 + P.z]; }); for (let i = 0; i < w.length; i++) { n++; for (let j = i + 1; j < w.length; j++) if (Math.hypot(w[i][0] - w[j][0], w[i][1] - w[j][1]) < 0.42) bump++; } }
+      }
+      return { off, bump: bump / n, moved: seen.size / l.cars.length, steht: l.cars.filter((c) => c.wait > 8).length, ms: used / 1200, same: serialize(a.s) === before };
+    });
+    ok('SC-003: Kein Fahrzeug verlässt das Wegenetz, alle fahren rechts', drive.off === 0, drive);
+    ok(`Fahrzeuge fahren und halten Abstand (${(drive.moved * 100).toFixed(0)} % in Bewegung, ${(drive.bump * 100).toFixed(1)} % Berührungen)`, drive.moved > 0.95 && drive.bump < 0.02 && drive.steht < 5, drive);
+    ok(`SC-004: Spielstand unverändert (${drive.ms.toFixed(1)} ms je Bild)`, drive.same && drive.ms < 6, drive);
+    await s(() => window.app.open('menue')); await p.getByRole('button', { name: 'Straßenleben aus' }).click();
+    ok('FR-015: Straßenleben lässt sich ausschalten und bleibt gemerkt', await s(() => !window.app.view.life.enabled && JSON.parse(localStorage.getItem('inselspiel.einstellungen')).life === false));
+    await p.getByRole('button', { name: 'Straßenleben an' }).click(); await s(() => { const a = window.app; a.open(null); a.view.cam.dist = 13; }); await p.waitForTimeout(1500); await shot('nah');
     ok('Keine Fehler in der Konsole', !errors.length, errors);
   },
   async anordnung() {

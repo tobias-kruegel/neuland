@@ -1,27 +1,61 @@
 import * as THREE from 'three';
 import * as T from './textures';
 
-export type Mat = 'putz' | 'ziegel' | 'dach' | 'holz' | 'beton' | 'metall' | 'glas' | 'farbe' | 'pflaster' | 'salz' | 'wasser' | 'korn' | 'laub' | 'nadel' | 'stoff';
-const TILE_SIZE: Record<Mat, number> = { putz: 3, ziegel: 1.5, dach: 1.5, holz: 1.5, beton: 7, metall: 2, glas: 1, farbe: 1, pflaster: 1.6, salz: 2, wasser: 2, korn: 1, laub: 1, nadel: 1, stoff: 2 };
+export type Mat = 'putz' | 'ziegel' | 'dach' | 'holz' | 'beton' | 'metall' | 'glas' | 'farbe' | 'pflaster' | 'salz' | 'wasser' | 'korn' | 'laub' | 'nadel' | 'stoff' | 'lack' | 'fahne' | 'gras';
+const TILE_SIZE: Record<Mat, number> = { putz: 3, ziegel: 1.0, dach: 1.1, holz: 1.5, beton: 7, metall: 2, glas: 1, farbe: 1, pflaster: 1.6, salz: 2, wasser: 2, korn: 1, laub: 1, nadel: 1, stoff: 2, lack: 1, fahne: 1, gras: 1 };
+/** Gemeinsame Uhr für alles, was sich im Wind bewegt. */
+export const WIND: { time: THREE.IUniform<number>; force: THREE.IUniform<number>; snow: THREE.IUniform<number> } = { time: { value: 0 }, force: { value: 1 }, snow: { value: 0 } };
 
 let mats: Record<Mat, THREE.Material> | null = null;
 export function materials(): Record<Mat, THREE.Material> {
   if (mats) return mats;
   const std = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, envMapIntensity: 0.6, ...p });
-  const leaf = (kind: 'laub' | 'nadel' | 'korn') => {
+  // Schnee bleibt auf allem liegen, was nach oben zeigt
+  const snowy = (m: THREE.MeshStandardMaterial) => { m.onBeforeCompile = snow; m.customProgramCacheKey = () => 'schnee'; return m; };
+  const leaf = (kind: 'laub' | 'nadel' | 'korn' | 'gras') => {
     const m = std({ map: T.foliage(kind), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.35 });
     // Blätter behalten die nach außen gerichtete Normale auch auf der Rückseite
-    m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
+    m.onBeforeCompile = (s) => { wind(s, kind === 'korn' || kind === 'gras' ? SWAY.halm : SWAY.krone); snow(s); s.fragmentShader = s.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
+    m.customProgramCacheKey = () => 'blatt-' + (kind === 'korn' || kind === 'gras');
     return m;
   };
   mats = {
-    putz: std({ ...T.plaster(), roughness: 0.92 }), ziegel: std({ ...T.brick(), roughness: 0.9 }), dach: std({ ...T.roofTiles(), roughness: 0.78 }),
-    holz: std({ ...T.planks(), roughness: 0.88 }), beton: std({ ...T.concrete(), roughness: 0.93 }), metall: std({ ...T.metal(), roughness: 0.52, metalness: 0.55, envMapIntensity: 0.9 }),
-    glas: std({ color: 0x2a3a44, roughness: 0.06, metalness: 0.35, envMapIntensity: 1.5 }), farbe: std({ roughness: 0.6 }), pflaster: std({ ...T.cobble(), roughness: 0.88 }),
+    putz: std({ ...T.plaster(), roughness: 0.92 }), ziegel: std({ ...T.brick(), roughness: 0.9 }), dach: snowy(std({ ...T.roofTiles(), roughness: 0.78 })),
+    holz: snowy(std({ ...T.planks(), roughness: 0.88 })), beton: snowy(std({ ...T.concrete(), roughness: 0.93 })), metall: std({ ...T.metal(), roughness: 0.52, metalness: 0.55, envMapIntensity: 0.9 }),
+    glas: std({ color: 0x2a3a44, roughness: 0.06, metalness: 0.35, envMapIntensity: 1.5 }), farbe: std({ roughness: 0.6 }), pflaster: snowy(std({ ...T.cobble(), roughness: 0.88 })),
     salz: std({ color: 0xf2efe8, roughness: 0.65, ...{ normalMap: T.plaster().normalMap } }), wasser: std({ color: 0x5f8c92, roughness: 0.05, metalness: 0.25, envMapIntensity: 1.3 }),
     korn: leaf('korn'), laub: leaf('laub'), nadel: leaf('nadel'), stoff: std({ roughness: 0.7, side: THREE.DoubleSide }),
+    lack: std({ roughness: 0.28, metalness: 0.15, envMapIntensity: 1.1 }), fahne: flag(std({ roughness: 0.8, side: THREE.DoubleSide })), gras: leaf('gras'),
   };
   return mats;
+}
+
+const SWAY = {
+  krone: 'float sw = max(0.0, transformed.y - 0.35); transformed.x += (sin(uWind * 1.3 + wp.x * 0.35 + wp.z * 0.2) * 0.022 + sin(uWind * 3.7 + transformed.x * 5.0 + transformed.y * 4.0 + wp.x) * 0.012) * sw * uForce; transformed.z += cos(uWind * 1.1 + wp.z * 0.4 + transformed.y * 3.0) * 0.014 * sw * uForce;',
+  halm: 'float sw = max(0.0, transformed.y); transformed.x += (sin(uWind * 1.6 + (wp.x + transformed.x) * 0.55 + (wp.z + transformed.z) * 0.3) * 0.16 + sin(uWind * 4.3 + transformed.x * 3.0 + wp.x * 2.0) * 0.05) * sw * uForce;',
+};
+/** Verformt ein Material im Wind; `wp` ist der Standort des einzelnen Stücks. */
+function wind(s: THREE.WebGLProgramParametersWithUniforms, code: string) {
+  s.uniforms.uWind = WIND.time; s.uniforms.uForce = WIND.force;
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind, uForce;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    #ifdef USE_INSTANCING
+      vec3 wp = instanceMatrix[3].xyz;
+    #else
+      vec3 wp = modelMatrix[3].xyz;
+    #endif
+    ${code}`);
+}
+function snow(s: THREE.WebGLProgramParametersWithUniforms) {
+  s.uniforms.uFrost = WIND.snow;
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFrost;').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    float frost = uFrost * smoothstep(0.35, 0.72, inverseTransformDirection(normal, viewMatrix).y) * 0.9;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.92), frost);`);
+}
+function flag(m: THREE.MeshStandardMaterial) {
+  // uv.x läuft vom Mast (0) zum freien Ende (1)
+  m.onBeforeCompile = (s) => { wind(s, 'float fl = uv.x; transformed += normal * sin(uWind * 5.0 - fl * 7.0 + wp.x) * 0.075 * fl; transformed.y -= fl * fl * 0.05;'); };
+  m.customProgramCacheKey = () => 'fahne';
+  return m;
 }
 
 interface Buf { p: number[]; n: number[]; uv: number[]; c: number[]; i: number[] }
@@ -141,6 +175,23 @@ export class Builder {
     const ao = this.ao; this.ao = false; this.box(mat, 0, 0, 0, t, l, t, col); this.ao = ao;
     this.m = keep; return this;
   }
+  /** Seitenriss (z, y) gegen den Uhrzeigersinn, quer zur Fahrtrichtung ausgezogen. Fahrtrichtung ist +z. */
+  profile(mat: Mat, pts: [number, number][], w: number, col: Col = WHITE, x = 0): this {
+    const X = w / 2, v = (s: number, p: [number, number]) => new V(x + s * X, p[1], p[0]);
+    pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; this.quad(mat, v(1, p), v(1, q), v(-1, q), v(-1, p), col); });
+    for (let i = 1; i < pts.length - 1; i++) { this.tri(mat, v(-1, pts[0]), v(-1, pts[i]), v(-1, pts[i + 1]), col); this.tri(mat, v(1, pts[0]), v(1, pts[i + 1]), v(1, pts[i]), col); }
+    return this;
+  }
+  /** Fahne an einem Mast; weht nach +x. */
+  flag(x: number, y: number, z: number, h: number, w: number, ht: number, a: Col, c: Col): this {
+    this.bar('metall', new V(x, y, z), new V(x, y + h, z), 0.035, [0.8, 0.8, 0.78]);
+    const n = 6, ao = this.ao; this.ao = false;
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) {
+      const u0 = i / n, u1 = (i + 1) / n, y0 = y + h - ht + (k * ht) / 3, y1 = y0 + ht / 3;
+      this.quad('fahne', new V(x + u0 * w, y0, z), new V(x + u1 * w, y0, z), new V(x + u1 * w, y1, z), new V(x + u0 * w, y1, z), k === 1 ? c : a, [u0, 0, u1, 0, u1, 1, u0, 1]);
+    }
+    this.ao = ao; return this;
+  }
   /** Fenster auf einer Wand; dir: 0 +z, 1 +x, 2 −z, 3 −x. */
   win(x: number, y: number, z: number, dir: number, w = 0.26, h = 0.42, frame: Col = [0.93, 0.91, 0.85], sill = true): this {
     return this.at(x, y, z, (dir * Math.PI) / 2, () => {
@@ -179,7 +230,7 @@ export class Builder {
     this.box('ziegel', x, y, z, t, h, t); return this.box('beton', x, y + h, z, t + 0.07, 0.06, t + 0.07, [0.7, 0.68, 0.64]);
   }
   /** Karte mit Blattwerk. */
-  card(mat: 'laub' | 'nadel' | 'korn', c: THREE.Vector3, right: THREE.Vector3, up: THREE.Vector3, n: THREE.Vector3, col: Col): this {
+  card(mat: 'laub' | 'nadel' | 'korn' | 'gras', c: THREE.Vector3, right: THREE.Vector3, up: THREE.Vector3, n: THREE.Vector3, col: Col): this {
     const a = c.clone().sub(right).sub(up), b = c.clone().add(right).sub(up), d = c.clone().add(right).add(up), e = c.clone().sub(right).add(up);
     this.quad(mat, a, b, d, e, col, [0, 0, 1, 0, 1, 1, 0, 1], n); return this;
   }

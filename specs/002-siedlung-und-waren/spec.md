@@ -117,4 +117,4 @@ Frischer Meeresboden ist salzig. Getreide wächst erst nach Jahren voll, Salz da
 ## Assumptions
 
 - Waren bewegen sich ohne einzelne Transportwagen ins gemeinsame Lager.
-- Wege kosten nichts und dienen dem Bild, nicht der Logistik.
+- Wege kosten nichts und dienen dem Bild, nicht der Logistik. Den sichtbaren Verkehr beschreibt 008.

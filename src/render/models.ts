@@ -1,6 +1,6 @@
 /** Gestalt aller Gebäude, Bäume und Fahrzeuge. Eigene Entwürfe, vollständig aus Code. */
 import * as THREE from 'three';
-import type { BuildingKind } from '../sim/data';
+import { BUILDINGS, type BuildingKind } from '../sim/data';
 import { hash2 } from '../sim/rng';
 import { Builder, hex, type Col } from './builder';
 
@@ -8,7 +8,9 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const RED = hex(0xb0664c), RUST = hex(0x96573f), SLATE = hex(0x59646c), BROWN = hex(0x7d5a41), GREEN = hex(0x4f7a63), COPPER = hex(0x6fa18c);
 const CREAM: Col = [1, 0.97, 0.89], STEEL = hex(0x8c9498), DARK = hex(0x3d3f40), TAR = hex(0x4a4038);
 
-export interface Model { b: Builder; smoke: [number, number, number, number][]; height: number }
+/** Drehendes Teil: Modell um den Ursprung, Lage am Gebäude, Achse, Winkel je Sekunde */
+export interface Spin { b: Builder; at: [number, number, number]; axis: 'x' | 'z'; speed: number }
+export interface Model { b: Builder; smoke: [number, number, number, number][]; height: number; spin?: Spin[] }
 type Make = (b: Builder, smoke: [number, number, number, number][], v: number) => number;
 
 function barrels(b: Builder, x: number, z: number, n = 3) {
@@ -28,6 +30,14 @@ function fence(b: Builder, r: number, gap = 0.6) {
     for (let i = 0; i <= n; i++) b.box('holz', ax + ((bx - ax) * i) / n, 0, az + ((bz - az) * i) / n, 0.045, 0.27, 0.045, c);
   }
 }
+function flowerBox(b: Builder, x: number, y: number, z: number, w: number) {
+  b.box('holz', x, y, z, w, 0.07, 0.08, hex(0x7a5236)); const n = Math.max(3, Math.round(w / 0.085)), c = [0xc9402f, 0x5a7a34, 0xe8b0b8, 0xc9402f, 0x5a7a34, 0xf2ead8];
+  for (let i = 0; i < n; i++) b.box('farbe', x + ((i + 0.5) / n - 0.5) * w, y + 0.06, z, 0.06, 0.05 + (i % 3) * 0.015, 0.07, hex(c[i % 6]));
+}
+function shutters(b: Builder, x: number, y: number, z: number, w: number, h: number, c: Col) { for (const s of [-1, 1]) b.box('holz', x + s * (w / 2 + 0.11), y - 0.02, z, 0.12, h + 0.05, 0.035, c); }
+function pipes(b: Builder, w: number, d: number, z: number, y: number) { for (const x of [-1, 1]) for (const k of [-1, 1]) b.box('metall', x * (w / 2 - 0.08), 0.1, z + k * (d / 2 + 0.03), 0.045, y - 0.12, 0.045, hex(0x7d8a86)); }
+function leafTuft(b: Builder, x: number, y: number, z: number, r: number) { for (let k = 0; k < 5; k++) { const a = k * 1.26, n = V(Math.cos(a) * 0.7, 0.6, Math.sin(a) * 0.7).normalize(), q = n.clone().cross(V(0, 1, 0.1)).normalize(), u = q.clone().cross(n).normalize(); b.card('laub', V(x, y, z).addScaledVector(n, r * 0.3), q.multiplyScalar(r * 0.75), u.multiplyScalar(r * 0.75), n, [0.8, 0.8, 0.75]); } }
+function hedge(b: Builder, x: number, z: number, l: number) { for (let i = 0; i <= Math.round(l / 0.17); i++) leafTuft(b, x - l / 2 + i * 0.17, 0.14, z, 0.2); }
 /** Hoher gemauerter Schlot. */
 function stack(b: Builder, s: [number, number, number, number][], x: number, z: number, h: number, r = 0.24) {
   b.box('ziegel', x, 0, z, r * 3, 0.5, r * 3).lathe('ziegel', x, 0.5, z, [[r, 0], [r * 0.68, h - 0.5], [r * 0.86, h - 0.42], [r * 0.86, h - 0.3], [r * 0.5, h - 0.3]], 14, [0.95, 0.9, 0.86]);
@@ -56,7 +66,7 @@ const house: Record<number, Make> = {
     b.at(0, y + 0.18, 0.42, 0, () => { b.box('putz', 0, 0, 0, 0.62, 0.5, 0.6, CREAM).win(0, 0.1, 0.3, 0, 0.26, 0.3); });
     b.at(0, y + 0.68, 0.32, Math.PI / 2, () => b.gable(0, 0, 0, 0.9, 0.62, 0.26, v === 1 ? SLATE : RED, 'putz', CREAM, 0.07));
     b.chimney(0.8, 2.2, -0.45, 0.85, 0.24); s.push([0.8, 3.2, -0.45, 0.5]);
-    b.box('beton', 0, 0, 1.15, 0.5, 0.03, 0.7); fence(b, 1.86); return 2.9;
+    b.box('pflaster', 0, 0, 1.3, 0.5, 0.03, 1.1); fence(b, 1.86); for (const x of [-0.79, 0.79]) { shutters(b, x, 0.42, 0.76, 0.25, 0.36, hex(v === 2 ? 0x2f5a4a : 0x6a3524)); flowerBox(b, x, 0.36, 0.79, 0.3); } hedge(b, -1.1, 1.62, 1.1); b.box('farbe', 1.1, 0, 1.45, 0.9, 0.05, 0.4, hex(0x4a3626)); for (let i = 0; i < 6; i++) b.lathe('farbe', 0.72 + i * 0.15, 0.05, 1.45 + (i % 2) * 0.12 - 0.06, [[0.05, 0], [0.055, 0.05], [0, 0.11]], 6, hex([0xc9402f, 0xe8b93c, 0xf2ead8][i % 3])); return 2.9;
   },
   // Bürger: zweieinhalb Geschosse mit Erker und Walmdach
   2: (b, s, v) => {
@@ -69,23 +79,46 @@ const house: Record<number, Make> = {
     b.box('putz', -0.85, 0, 1.12, 0.75, 1.95, 0.36, CREAM).win(-0.85, 0.58, 1.3, 0, 0.42, 0.5).win(-0.85, 1.4, 1.3, 0, 0.42, 0.42).hip(-0.85, 1.95, 1.12, 0.75, 0.36, 0.28, SLATE, 0.07);
     b.box('beton', 0, 0.98, 1.12, 0.8, 0.06, 0.4);
     for (const x of [-0.33, 0.33]) b.cyl('beton', x, 0, 1.26, 0.04, 0.98, [1, 0.98, 0.93], 8);
-    b.chimney(0.95, 2.7, -0.3, 1.0, 0.26).chimney(-0.95, 2.7, -0.3, 1.0, 0.26); s.push([0.95, 3.85, -0.3, 0.55]); return 3.6;
+    b.chimney(0.95, 2.7, -0.3, 1.0, 0.26).chimney(-0.95, 2.7, -0.3, 1.0, 0.26); s.push([0.95, 3.85, -0.3, 0.55]); for (const x of [-1.05, 1.05]) if (x > 0) flowerBox(b, x, 1.42, 1.02, 0.34); pipes(b, w, d, -0.15, y); b.box('pflaster', 0, 0, 1.45, 0.7, 0.03, 1.0); hedge(b, 1.15, 1.72, 1.1); return 3.6;
   },
-  // Städter: Stadthaus der frühen Dreißiger, Flachdach mit Staffelgeschoss
+  // Städter: drei Stadthäuser der frühen Dreißiger mit Läden im Erdgeschoss
   3: (b, s, v) => {
-    const w = 3.3, d = 2.9, y = 3.6, wall: Col = v === 1 ? [1, 1, 1] : CREAM, m = v === 1 ? 'ziegel' as const : 'putz' as const;
-    b.box('beton', 0, 0, -0.05, w + 0.08, 0.5, d + 0.08, [0.8, 0.78, 0.74]).box(m, 0, 0.5, -0.05, w, y - 0.5, d, wall);
-    b.windows(0, -0.05, w, d, [0.72, 1.5, 2.28, 3.02], 5, 4, 0.34, 0.44, true, v === 1 ? [0.95, 0.93, 0.88] : [0.25, 0.3, 0.3]);
-    for (const h of [1.3, 2.1, 2.88]) b.box('beton', 0, h, -0.05, w + 0.06, 0.05, d + 0.06, [0.93, 0.9, 0.84]);
-    b.box('beton', 0, y, -0.05, w + 0.2, 0.14, d + 0.2, [0.94, 0.92, 0.86]).box(m, 0, y + 0.1, -0.35, w * 0.72, 0.75, d * 0.6, wall).box('beton', 0, y + 0.85, -0.35, w * 0.72 + 0.22, 0.1, d * 0.6 + 0.22, [0.92, 0.9, 0.84]);
-    b.windows(0, -0.35, w * 0.72, d * 0.6, [y + 0.28], 4, 2, 0.3, 0.38, false);
+    const w = 3.3, d = 2.9, y = 3.6, z = -0.05, m = v === 1 ? 'ziegel' as const : 'putz' as const, wall: Col = v === 1 ? [1, 1, 1] : CREAM, trim: Col = [0.95, 0.92, 0.85], f = d / 2 + z;
+    const awn: [Col, Col] = [[hex(0xb8452f), hex(0xf0e6cf)], [hex(0x2f5d62), hex(0xf0e6cf)], [hex(0x4f7a45), hex(0xf0e6cf)]][v] as [Col, Col];
+    b.box('beton', 0, 0, z, w + 0.1, 0.22, d + 0.1, [0.62, 0.6, 0.57]).box(v === 1 ? 'putz' : 'beton', 0, 0.22, z, w + 0.03, 0.96, d + 0.03, v === 1 ? [0.9, 0.86, 0.76] : [0.84, 0.8, 0.72]).box(m, 0, 1.18, z, w, y - 1.18, d, wall);
+    b.windows(0, z, w, d, [1.5, 2.28, 3.02], 5, 4, 0.33, 0.46, false, v === 1 ? [0.95, 0.93, 0.88] : v === 2 ? [0.96, 0.94, 0.88] : [0.33, 0.4, 0.38]);
+    for (const h of [1.18, 2.1, 2.88]) b.box('beton', 0, h, z, w + 0.1, h < 1.5 ? 0.09 : 0.05, d + 0.1, trim);
+    // Läden: Schaufenster, Schild, Markise
+    b.door(0, f + 0.02, 0, 0.5, 0.86, hex(0x3a2a1e)).box('metall', 0, 0.98, f + 0.2, 0.85, 0.05, 0.45, COPPER);
+    for (const x of [-1.0, 1.0]) {
+      b.box('holz', x, 0.14, f + 0.02, 1.08, 0.94, 0.07, awn[0]).box('glas', x, 0.32, f + 0.03, 0.94, 0.52, 0.07).box('farbe', x, 0.32, f + 0.036, 0.025, 0.52, 0.07, trim).box('farbe', x, 0.9, f + 0.04, 0.96, 0.13, 0.05, trim);
+      for (let i = 0; i < 5; i++) b.box('farbe', x - 0.34 + i * 0.17, 0.935, f + 0.05, 0.1, 0.05, 0.05, awn[0]);
+      for (let i = 0; i < 6; i++) { const a = x - 0.54 + i * 0.18; b.quad('stoff', V(a, 0.72, f + 0.42), V(a + 0.18, 0.72, f + 0.42), V(a + 0.18, 0.9, f + 0.05), V(a, 0.9, f + 0.05), awn[i % 2]); b.quad('stoff', V(a, 0.66, f + 0.42), V(a + 0.18, 0.66, f + 0.42), V(a + 0.18, 0.72, f + 0.42), V(a, 0.72, f + 0.42), awn[i % 2]); }
+      for (let i = 0; i < 3; i++) b.box('farbe', x - 0.3 + i * 0.3, 0.14, f + 0.18, 0.2, 0.13, 0.15, hex(0x8a6846)).box('farbe', x - 0.3 + i * 0.3, 0.26, f + 0.18, 0.17, 0.05, 0.12, hex([0xc8552c, 0x8aa23c, 0xd9b13c][(i + v) % 3]));
+    }
+    for (const q of [1, 2, 3]) { const L = q === 2 ? w : d, k = q === 2 ? 4 : 3; for (let i = 0; i < k; i++) { const o = ((i + 0.5) / k - 0.5) * L * 0.92; if (q === 2) b.win(o, 0.45, z - d / 2 - 0.015, 2, 0.34, 0.5, trim); else b.win((q === 1 ? 1 : -1) * (w / 2 + 0.015), 0.45, z + o, q, 0.34, 0.5, trim); } }
+    // Balkone mit Blumen
+    for (const h of [1.42, 2.2]) for (const x of v === 2 ? [-0.66, 0.66] : [-1.0]) { b.box('beton', x, h, f + 0.17, 0.85, 0.05, 0.36, trim); for (let i = 0; i < 9; i++) b.box('metall', x - 0.4 + i * 0.1, h + 0.05, f + 0.34, 0.014, 0.23, 0.014, DARK); for (const s of [-0.41, 0.41]) b.box('metall', x + s, h + 0.27, f + 0.18, 0.02, 0.02, 0.34, DARK); b.box('metall', x, h + 0.27, f + 0.34, 0.85, 0.025, 0.025, DARK); flowerBox(b, x, h + 0.2, f + 0.37, 0.7); }
+    pipes(b, w, d, z, y);
+    if (v === 2) { // Mansarddach mit Gauben
+      b.box('beton', 0, y, z, w + 0.26, 0.12, d + 0.26, trim);
+      const X = w / 2 + 0.08, Z = d / 2 + 0.08, k = 0.42, H = 0.95, p = (i: number, j: number, up: boolean) => V(i * (X - (up ? k : 0)), y + 0.12 + (up ? H : 0), z + j * (Z - (up ? k : 0)));
+      for (const [a, c] of [[[-1, 1], [1, 1]], [[1, 1], [1, -1]], [[1, -1], [-1, -1]], [[-1, -1], [-1, 1]]]) b.quad('dach', p(a[0], a[1], false), p(c[0], c[1], false), p(c[0], c[1], true), p(a[0], a[1], true), RED);
+      b.hip(0, y + 0.12 + H, z, (X - k) * 2, (Z - k) * 2, 0.42, SLATE, 0.05);
+      for (const q of [0, 2]) for (const x of [-0.95, 0, 0.95]) b.at(0, 0, z, (q * Math.PI) / 2, () => { b.box('putz', x, y + 0.2, Z - 0.3, 0.46, 0.55, 0.42, CREAM).win(x, y + 0.3, Z - 0.09, 0, 0.26, 0.34, trim).hip(x, y + 0.75, Z - 0.3, 0.46, 0.42, 0.17, SLATE, 0.05); });
+      b.chimney(1.0, y + 1.2, -0.5, 0.75, 0.28).chimney(-1.0, y + 1.2, -0.5, 0.75, 0.28); s.push([1.0, y + 2.1, -0.5, 0.6]); return 5.3;
+    }
+    // Flachdach: Teerpappe, Brüstung, Staffelgeschoss, Dachgarten
+    b.box('beton', 0, y, z, w + 0.2, 0.1, d + 0.2, trim).box('dach', 0, y + 0.08, z, w - 0.06, 0.05, d - 0.06, [0.34, 0.33, 0.33]);
+    for (const [x, q, a, c] of [[0, z + d / 2 + 0.02, w + 0.14, 0.1], [0, z - d / 2 - 0.02, w + 0.14, 0.1], [w / 2 + 0.02, z, 0.1, d], [-w / 2 - 0.02, z, 0.1, d]]) b.box(m, x, y + 0.1, q, a, 0.2, c, wall).box('beton', x, y + 0.3, q, a + 0.05, 0.05, c + 0.05, trim);
+    b.box(m, 0, y + 0.1, -0.4, w * 0.66, 0.72, d * 0.5, wall).hip(0, y + 0.82, -0.4, w * 0.66, d * 0.5, 0.36, v === 1 ? SLATE : COPPER, 0.13).windows(0, -0.4, w * 0.66, d * 0.5, [y + 0.27], 4, 2, 0.28, 0.36, false, trim);
+    if (v === 0) { for (const x of [-1.15, -0.6, 0.55]) b.box('holz', x, y + 0.13, 0.85, 0.42, 0.14, 0.24, BROWN); for (const x of [-1.25, -1.0, -0.65, 0.5, 0.68]) leafTuft(b, x, y + 0.36, 0.85, 0.17); b.box('stoff', 0, y + 0.13, 0.9, 0.3, 0.12, 0.12, hex(0xc9a23c)); }
+    else { b.lathe('holz', -1.2, y + 0.13, 0.75, [[0.24, 0], [0.24, 0.5], [0, 0.68]], 12, [0.75, 0.65, 0.52]); for (const x of [-0.2, 0.95]) b.box('holz', x, y + 0.13, 0.8, 0.03, 0.5, 0.03, BROWN); b.bar('stoff', V(-0.2, y + 0.6, 0.8), V(0.95, y + 0.6, 0.8), 0.01, CREAM); for (const [x, c] of [[0, 0xf4f0e6], [0.32, 0x7a9ab0], [0.65, 0xb8553c]]) b.quad('fahne', V(x - 0.12, y + 0.32, 0.8), V(x + 0.12, y + 0.32, 0.8), V(x + 0.12, y + 0.6, 0.8), V(x - 0.12, y + 0.6, 0.8), hex(c), [0.5, 0, 0.5, 0, 0, 1, 0, 1]); }
     // gerundeter Eckerker
-    b.lathe(m, w / 2 - 0.1, 1.3, d / 2 - 0.15, [[0.46, 0], [0.46, 2.3], [0.54, 2.32], [0.54, 2.44], [0, 2.5]], 16, wall);
-    for (const h of [1.55, 2.33, 3.05]) for (const a of [-0.35, 0.35, 1.05, 1.75]) b.at(w / 2 - 0.1, h, d / 2 - 0.15, a, () => b.win(0, 0, 0.45, 0, 0.2, 0.42, [0.9, 0.88, 0.82], false));
-    b.door(0, d / 2 - 0.05, 0, 0.55, 0.95, hex(0x2c2420)).box('metall', 0, 1.02, d / 2 + 0.22, 1.2, 0.06, 0.6, COPPER);
-    for (const h of [1.42, 2.2]) for (const x of [-1.0]) { b.box('beton', x, h, d / 2 + 0.1, 0.85, 0.05, 0.36); for (let i = 0; i < 7; i++) b.box('metall', x - 0.4 + i * 0.133, h, d / 2 + 0.26, 0.02, 0.28, 0.02, DARK); b.box('metall', x, h + 0.27, d / 2 + 0.26, 0.85, 0.03, 0.03, DARK); }
-    b.chimney(-0.8, y + 0.9, -0.6, 0.55, 0.28); s.push([-0.8, y + 1.6, -0.6, 0.6]);
-    b.bar('metall', V(0.6, y + 0.9, -0.5), V(0.6, y + 2, -0.5), 0.025, DARK).bar('metall', V(0.3, y + 1.75, -0.5), V(0.9, y + 1.75, -0.5), 0.02, DARK); return 5;
+    b.lathe(m, w / 2 - 0.1, 1.3, d / 2 - 0.15, [[0.2, -0.16], [0.46, 0], [0.46, 2.3]], 16, wall).lathe('beton', w / 2 - 0.1, 3.6, d / 2 - 0.15, [[0.46, -0.02], [0.55, 0.02], [0.55, 0.12]], 16, trim).lathe('metall', w / 2 - 0.1, 3.72, d / 2 - 0.15, [[0.55, 0], [0.42, 0.26], [0.16, 0.48], [0.03, 0.85], [0, 0.95]], 14, COPPER);
+    for (const h of [1.55, 2.33, 3.05]) for (const a of [-0.35, 0.35, 1.05, 1.75]) b.at(w / 2 - 0.1, h, d / 2 - 0.15, a, () => b.win(0, 0, 0.45, 0, 0.2, 0.42, trim, false));
+    b.chimney(-0.8, y + 0.75, -0.7, 0.7, 0.28); s.push([-0.8, y + 1.6, -0.7, 0.6]);
+    b.bar('metall', V(0.6, y + 1.0, -0.5), V(0.6, y + 1.9, -0.5), 0.02, DARK).bar('metall', V(0.35, y + 1.7, -0.5), V(0.85, y + 1.7, -0.5), 0.015, DARK); return 5;
   },
 };
 
@@ -99,7 +132,7 @@ const make: Record<Exclude<BuildingKind, 'haus'>, Make> = {
     b.lathe('metall', 0, 4.54, 1.15, [[0.85, 0], [0.72, 0.35], [0.42, 0.62], [0.36, 1.0], [0.42, 1.04], [0.22, 1.4], [0.05, 2.1], [0, 2.5]], 8, COPPER);
     b.box('beton', 0, 0, 2.2, 1.6, 0.18, 0.7).box('beton', 0, 0, 2.5, 2, 0.09, 0.9);
     for (const x of [-2.2, 2.2]) b.bar('metall', V(x, 0, 2.3), V(x, 1.1, 2.3), 0.05, DARK).lathe('farbe', x, 1.1, 2.3, [[0.05, 0], [0.12, 0.08], [0.12, 0.22], [0, 0.3]], 8, [1, 0.95, 0.75]);
-    b.chimney(1.5, 3.4, -0.8, 0.9, 0.3); s.push([1.5, 4.5, -0.8, 0.5]); return 7;
+    b.chimney(1.5, 3.4, -0.8, 0.9, 0.3); s.push([1.5, 4.5, -0.8, 0.5]); b.flag(-2.55, 0, 2.55, 2.5, 0.95, 0.55, hex(0x1f6a68), hex(0xf4ecd8)).flag(2.55, 0, 2.55, 2.5, 0.95, 0.55, hex(0x1f6a68), hex(0xf4ecd8)); return 7;
   },
   park: (b) => {
     b.box('pflaster', 0, 0, 0, 3.7, 0.04, 0.6).box('pflaster', 0, 0, 0, 0.6, 0.042, 3.7);
@@ -119,7 +152,7 @@ const make: Record<Exclude<BuildingKind, 'haus'>, Make> = {
     b.box('beton', 0, 0, 1.75, 3.1, 0.4, 0.8).box('beton', 0, 0, 2.25, 3.1, 0.2, 0.5).box('beton', 0, 2.45, 1.65, 3.1, 0.3, 0.8);
     b.at(0, 2.75, 1.55, Math.PI / 2, () => b.gable(0, 0, 0, 0.9, 3.1, 0.62, SLATE, 'beton', [1, 0.98, 0.92], 0.06)); b.door(0, 1.36, 0, 0.6, 1.3);
     b.lathe('putz', 0, 3.2, -0.5, [[0.95, 0], [0.95, 0.65], [1.02, 0.68], [1.02, 0.76]], 24, CREAM).lathe('metall', 0, 3.96, -0.5, [[1, 0], [0.92, 0.38], [0.68, 0.72], [0.35, 0.93], [0, 1]], 24, COPPER);
-    b.tilt(0, 4.4, -0.2, new THREE.Euler(0.8, 0, 0), () => b.cyl('farbe', 0, 0, 0, 0.09, 1.0, hex(0xb08d4a), 12)); return 5;
+    b.tilt(0, 4.4, -0.2, new THREE.Euler(0.8, 0, 0), () => b.cyl('farbe', 0, 0, 0, 0.09, 1.0, hex(0xb08d4a), 12)); b.flag(-2.6, 0, 2.6, 2.2, 0.85, 0.5, hex(0x1f6a68), hex(0xf4ecd8)); return 5;
   },
   feuerwache: (b) => {
     b.box('ziegel', -0.3, 0, -0.1, 2.7, 1.6, 2.3).box('beton', -0.3, 1.6, -0.1, 2.8, 0.1, 2.4).hip(-0.3, 1.7, -0.1, 2.7, 2.3, 0.75, SLATE, 0.1);
@@ -177,13 +210,12 @@ const make: Record<Exclude<BuildingKind, 'haus'>, Make> = {
     }
     b.box('holz', 1.85, 0, -1.85, 1.6, 0.9, 1.3, [0.8, 0.72, 0.6]).gable(1.85, 0.9, -1.85, 1.6, 1.3, 0.6, BROWN, 'holz', [0.8, 0.72, 0.6]).door(1.85, -1.2, 0);
     b.box('holz', -0.9, 0, 0, 0.12, 0.12, 5.4, BROWN);
-    b.cyl('holz', 0.95, 0, 0.92, 0.12, 1.9, [0.75, 0.68, 0.58], 8, 0.08); b.tilt(0.95, 1.85, 1.05, new THREE.Euler(0, 0, 0.4), () => { for (let k = 0; k < 4; k++) b.tilt(0, 0, 0, new THREE.Euler(0, 0, (k * Math.PI) / 2), () => b.quad('stoff', V(0.05, 0.15, 0), V(0.3, 0.15, 0.05), V(0.3, 1, 0.05), V(0.05, 1, 0), [0.95, 0.92, 0.84])); }); return 2.5;
+    b.cyl('holz', 0.95, 0, 0.92, 0.12, 1.9, [0.75, 0.68, 0.58], 8, 0.08); return 2.5;
   },
   mine: (b, s) => {
     const a = V(-0.6, 0, -0.6);
     for (const [x, z] of [[-1.1, -1.1], [-0.1, -1.1], [-1.1, -0.1], [-0.1, -0.1]]) b.bar('metall', V(x, 0, z), V(a.x + (x - a.x) * 0.35, 3.2, a.z + (z - a.z) * 0.35), 0.09, STEEL);
     for (const y of [0.8, 1.6, 2.4]) { const r = 0.5 * (1 - (y / 3.2) * 0.65); for (let k = 0; k < 4; k++) { const p = [[-r, -r], [r, -r], [r, r], [-r, r]], q = p[k], w = p[(k + 1) % 4]; b.bar('metall', V(a.x + q[0], y, a.z + q[1]), V(a.x + w[0], y, a.z + w[1]), 0.05, STEEL).bar('metall', V(a.x + q[0], y, a.z + q[1]), V(a.x + w[0] * 0.8, y + 0.75, a.z + w[1] * 0.8), 0.035, STEEL); } }
-    for (const z of [-0.72, -0.48]) b.tilt(-0.6, 3.35, z, new THREE.Euler(Math.PI / 2, 0, 0), () => b.lathe('metall', 0, 0, 0, [[0.36, 0], [0.42, 0], [0.42, 0.05], [0.36, 0.05]], 20, DARK));
     b.bar('metall', V(-0.6, 3.7, -0.6), V(0.7, 0.9, 0.5), 0.03, DARK);
     b.box('ziegel', 0.9, 0, 0.6, 1.5, 1.1, 1.5).gable(0.9, 1.1, 0.6, 1.5, 1.5, 0.6, SLATE, 'ziegel', [1, 1, 1]).windows(0.9, 0.6, 1.5, 1.5, [0.45], 3, 2, 0.24, 0.4).chimney(1.3, 1.3, 0.4, 1.1, 0.26); s.push([1.3, 2.6, 0.4, 0.8]);
     b.lathe('pflaster', -1.1, 0, 1.15, [[0.8, 0], [0.35, 0.45], [0, 0.6]], 11, [0.62, 0.5, 0.38]); return 3.8;
@@ -230,7 +262,7 @@ const make: Record<Exclude<BuildingKind, 'haus'>, Make> = {
     b.box('ziegel', -1.6, 0.25, -0.7, 2.2, 1.3, 1.5).gable(-1.6, 1.55, -0.7, 2.2, 1.5, 0.75, RED, 'ziegel', [1, 1, 1]).windows(-1.6, -0.7, 2.2, 1.5, [0.7], 4, 2, 0.26, 0.44, false); b.chimney(-1, 1.9, -0.9, 0.7); s.push([-1, 2.75, -0.9, 0.4]);
     for (const [x, z] of [[0.9, 0.5], [2.1, 0.5], [0.9, -0.7], [2.1, -0.7]]) b.bar('metall', V(x, 0.2, z), V(1.5 + (x - 1.5) * 0.5, 1.7, -0.1 + (z + 0.1) * 0.5), 0.09, hex(0x4c6a70));
     b.box('metall', 1.5, 1.7, -0.1, 0.85, 0.65, 0.8, hex(0x4c6a70)).win(1.5, 1.85, 0.3, 0, 0.5, 0.32); b.bar('metall', V(1.5, 1.9, 0.2), V(1.2, 4, 2.6), 0.1, hex(0x4c6a70)).bar('metall', V(1.5, 2.9, -0.3), V(1.2, 4, 2.6), 0.03, DARK).bar('metall', V(1.5, 2.3, -0.3), V(1.5, 2.9, -0.3), 0.07, hex(0x4c6a70)).bar('metall', V(1.2, 4, 2.6), V(1.2, 1.2, 2.6), 0.02, DARK).box('holz', 1.2, 0.95, 2.6, 0.36, 0.28, 0.36, [0.85, 0.7, 0.5]);
-    crates(b, 0.1, 0.9); barrels(b, -2.4, 0.9, 5); return 4;
+    crates(b, 0.1, 0.9); barrels(b, -2.4, 0.9, 5); b.flag(-2.7, 0.25, -1.5, 2.6, 0.9, 0.5, hex(0x1f6a68), hex(0xf4ecd8)); for (const x of [-2.6, 0.2, 2.7]) b.cyl('metall', x, 0.25, 1.55, 0.07, 0.17, DARK, 9); return 4;
   },
   luftschiffhafen: (b) => {
     const R = 1.85, L = 6.4, seg = 14;
@@ -241,7 +273,7 @@ const make: Record<Exclude<BuildingKind, 'haus'>, Make> = {
     });
     const q = (k: number, y: number) => { const r = 0.55 * (1 - y / 6.2), c = [[-1, -1], [1, -1], [1, 1], [-1, 1]][k % 4]; return V(2.4 + c[0] * r, y, 2.6 + c[1] * r); };
     for (let k = 0; k < 4; k++) { b.bar('metall', q(k, 0), q(k, 5), 0.07, hex(0xb5513a)); for (let i = 0; i < 6; i++) b.bar('metall', q(k, (i * 5) / 6), q(k + 1, ((i + 1) * 5) / 6), 0.04, i % 2 ? [0.92, 0.9, 0.85] : hex(0xb5513a)); }
-    b.cyl('metall', 2.4, 5, 2.6, 0.2, 0.25, DARK); b.box('putz', -2.6, 0, 2.5, 1.6, 0.95, 1.1, CREAM).hip(-2.6, 0.95, 2.5, 1.6, 1.1, 0.35, SLATE).windows(-2.6, 2.5, 1.6, 1.1, [0.35], 3, 1); return 5.2;
+    b.cyl('metall', 2.4, 5, 2.6, 0.2, 0.25, DARK); b.box('putz', -2.6, 0, 2.5, 1.6, 0.95, 1.1, CREAM).hip(-2.6, 0.95, 2.5, 1.6, 1.1, 0.35, SLATE).windows(-2.6, 2.5, 1.6, 1.1, [0.35], 3, 1); b.flag(-3.5, 0, 3.4, 2.4, 0.9, 0.5, hex(0x1f6a68), hex(0xf4ecd8)).flag(3.5, 0, 3.6, 2.4, 0.9, 0.5, hex(0x1f6a68), hex(0xf4ecd8)); return 5.2;
   },
 };
 
@@ -278,6 +310,13 @@ export function conifer(b: Builder, x: number, z: number, s: number, seed: numbe
   }
 }
 
+/** Drehende Teile je Gebäudeart */
+const SPINS: Partial<Record<BuildingKind, () => Spin[]>> = {
+  saline: () => { const b = new Builder(); b.ao = false; b.tilt(0, 0, 0, new THREE.Euler(Math.PI / 2, 0, 0), () => b.cyl('holz', 0, -0.14, 0, 0.05, 0.2, BROWN, 8)); for (let k = 0; k < 4; k++) b.tilt(0, 0, 0, new THREE.Euler(0, 0, (k * Math.PI) / 2), () => { b.bar('holz', V(0, 0, 0), V(0, 1.02, 0), 0.035, BROWN); b.quad('stoff', V(0.05, 0.15, 0), V(0.3, 0.15, 0.05), V(0.3, 1, 0.05), V(0.05, 1, 0), [0.95, 0.92, 0.84]); }); return [{ b, at: [0.95, 1.85, 1.08], axis: 'z', speed: -1.1 }]; },
+  mine: () => { const b = new Builder(); b.ao = false; for (const z of [-0.12, 0.12]) b.tilt(0, 0, z, new THREE.Euler(Math.PI / 2, 0, 0), () => { b.lathe('metall', 0, 0, 0, [[0.35, -0.02], [0.42, -0.02], [0.42, 0.03], [0.35, 0.03], [0.35, -0.02]], 20, DARK); for (let k = 0; k < 3; k++) b.at(0, 0, 0, (k * Math.PI) / 3, () => b.box('metall', 0, -0.01, 0, 0.76, 0.025, 0.035, DARK)); }); return [{ b, at: [-0.6, 3.35, -0.6], axis: 'z', speed: 1.8 }]; },
+  bohrturm: () => { const b = new Builder(); b.ao = false; b.tilt(0, 0, 0, new THREE.Euler(0, 0, Math.PI / 2), () => { b.lathe('holz', 0, 0, 0, [[0.42, -0.05], [0.5, -0.05], [0.5, 0.05], [0.42, 0.05], [0.42, -0.05]], 18, BROWN); for (let k = 0; k < 3; k++) b.at(0, 0, 0, (k * Math.PI) / 3, () => b.box('holz', 0, -0.02, 0, 0.92, 0.04, 0.06, BROWN)); }); return [{ b, at: [0.86, 0.68, 0.5], axis: 'x', speed: 2.2 }]; },
+};
+
 const cache = new Map<string, Model>();
 export const VARIANTS = 3;
 export function buildingModel(kind: BuildingKind, tier = 0, variant = 0): Model {
@@ -285,8 +324,10 @@ export function buildingModel(kind: BuildingKind, tier = 0, variant = 0): Model 
   let m = cache.get(key);
   if (!m) {
     const b = new Builder(), smoke: Model['smoke'] = [];
-    const height = (kind === 'haus' ? house[tier] : make[kind])(b, smoke, v);
-    cache.set(key, (m = { b, smoke, height }));
+    const height = (kind === 'haus' ? house[tier] : make[kind])(b, smoke, v), e = BUILDINGS[kind].size * 2 - 0.12;
+    // Stützmauer, die nur am Hang zum Vorschein kommt
+    if (!BUILDINGS[kind].needsWater) { b.ao = false; b.box('pflaster', 0, -2.2, 0, e, 2.16, e, [0.62, 0.58, 0.52]); }
+    cache.set(key, (m = { b, smoke, height, spin: SPINS[kind]?.() }));
   }
   return m;
 }

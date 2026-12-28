@@ -4,12 +4,14 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { BUILDINGS, DAYS_PER_SEASON, DAYS_PER_YEAR, type BuildingKind } from '../sim/data';
 import { dryYears, meanHeight, occupancy, soilQuality } from '../sim/core';
 import { hash2 } from '../sim/rng';
 import type { Building, GameState } from '../sim/types';
 import { getWorld, N, noise, OLD_HARBOR } from '../sim/world';
-import { Builder, hex, materials, type Mat } from './builder';
+import { Builder, hex, materials, WIND, type Mat } from './builder';
+import { Life } from './life';
 import { buildDam, DAM_ARC, DAM_Z } from './dam';
 import { boat, buildingModel, conifer, freighter, leafTree, VARIANTS, zeppelin, type Model } from './models';
 import { doorTile, Terrain } from './terrain';
@@ -23,6 +25,14 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 
 interface Proto { mats: { mat: Mat; mesh: THREE.InstancedMesh }[]; cap: number; model: Model }
+/** Bildabstimmung: etwas mehr Farbe und Tiefe, sanfter Rand */
+const GRADE = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 t = texture2D(tDiffuse, vUv); vec3 c = t.rgb; float l = dot(c, vec3(0.299, 0.587, 0.114)), s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+    c = mix(vec3(l), c, 1.0 + 0.30 * (1.0 - s) * smoothstep(0.05, 0.45, l) - 0.22 * smoothstep(0.30, 0.05, l)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.22); c *= mix(vec3(0.985, 1.0, 1.02), vec3(1.03, 1.005, 0.965), smoothstep(0.15, 0.8, l));
+    vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.28; gl_FragColor = vec4(c, t.a); }`,
+};
 const SMOKE_MAX = 420, PUFFS = 12;
 
 export class View {
@@ -37,6 +47,9 @@ export class View {
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
   private dam = buildDam();
+  readonly life = new Life();
+  private winter = 0;
+  private where!: ReturnType<View['placeOf']>;
   private protos = new Map<string, Proto>();
   private city = new THREE.Group();
   private trees: { mats: { mat: Mat; mesh: THREE.InstancedMesh }[] }[] = [];
@@ -74,7 +87,7 @@ export class View {
     this.sky.scale.setScalar(2400);
     const sm = this.sky.material;
     sm.fragmentShader = sm.fragmentShader.replace(/gl_FragColor = vec4\((.+?), 1\.0 \);/, 'gl_FragColor = vec4( ($1) * 0.3, 1.0 );');
-    this.scene.add(this.sky, this.sun, this.sun.target, this.hemi, this.city, this.dam.group, this.wrecks, this.ghost);
+    this.scene.add(this.sky, this.sun, this.sun.target, this.hemi, this.city, this.dam.group, this.wrecks, this.ghost, this.life.group);
     this.sun.castShadow = true;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.06;
@@ -95,6 +108,7 @@ export class View {
     this.scene.add(this.terrain.group);
     if (!this.water) { this.water = new Water(this.terrain, DAM_Z, DAM_ARC); this.scene.add(this.water.group); }
     else this.water.setTerrain(this.terrain);
+    this.life.load(this.terrain);
     this.placeWrecks(s);
     this.seedTrees(s);
     this.seenRev = -1; this.seenTreeDay = -99; this.envSeason = -1;
@@ -106,7 +120,7 @@ export class View {
   }
 
   setQuality(q: Quality) {
-    this.quality = q;
+    this.quality = q; this.life.setQuality(q);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, q === 'hoch' ? 2 : q === 'mittel' ? 1.25 : 1) * (q === 'niedrig' ? 0.8 : 1));
     const size = q === 'hoch' ? 4096 : q === 'mittel' ? 2048 : 1024;
     this.sun.shadow.mapSize.set(size, size);
@@ -121,6 +135,7 @@ export class View {
       this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.7, 1.6);
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
+      this.composer.addPass(new ShaderPass(GRADE));
     }
     this.seenTreeDay = -99;
     this.resize();
@@ -140,6 +155,7 @@ export class View {
     const bump = (c: number, w: number) => Math.max(0, 1 - Math.abs(((t - c + 1.5) % 1) - 0.5) / w);
     const summer = bump(0.37, 0.4), winter = bump(0.86, 0.135), autumn = bump(0.63, 0.24);
     const el = THREE.MathUtils.degToRad(33 + summer * 17 - winter * 8), az = THREE.MathUtils.degToRad(138);
+    this.winter = Math.min(1, winter * 1.5);
     this.sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
     const u = this.sky.material.uniforms;
     u.rayleigh.value = 1.35 - winter * 0.3; u.mieCoefficient.value = 0.006 + autumn * 0.004; u.mieDirectionalG.value = 0.8;
@@ -155,6 +171,10 @@ export class View {
     g.uSnow.value = Math.min(1, winter * 1.5); g.uAutumn.value = Math.max(autumn, winter * 0.5);
     const leaf = materials();
     (leaf.laub as THREE.MeshStandardMaterial).color.setRGB(1 + autumn * 1.0 + winter * 0.35, 1 - autumn * 0.18 - winter * 0.1, 1 - autumn * 0.45 + winter * 0.5);
+    WIND.snow.value = Math.min(1, winter * 1.6);
+    const spring = Math.max(0, 1 - t / 0.27);
+    (leaf.korn as THREE.MeshStandardMaterial).color.setRGB(1 - spring * 0.45 - winter * 0.35, 1 - winter * 0.4, 1 - spring * 0.4 - winter * 0.3);
+    (leaf.gras as THREE.MeshStandardMaterial).color.setRGB(1 + autumn * 0.45, 1 + autumn * 0.05, 1 - autumn * 0.15);
     const key = Math.floor(t * 12);
     if (key !== this.envSeason) {
       this.envSeason = key;
@@ -198,6 +218,11 @@ export class View {
     if (BUILDINGS[b.kind].needsWater) return waterSide(s, b.x, b.z, BUILDINGS[b.kind].size);
     const d = doorTile(s, b.x, b.z, BUILDINGS[b.kind].size, roads);
     return ((d ? d.side : (b.id ?? 0) % 4) * Math.PI) / 2;
+  }
+  /** Standort und Modell eines Gebäudes */
+  private placeOf(s: GameState, roads = new Set(s.roads)) {
+    const q = new THREE.Quaternion();
+    return (b: Building) => { const n = BUILDINGS[b.kind].size; q.setFromAxisAngle(UP, View.rotationFor(s, b, roads)); return { m: new THREE.Matrix4().compose(V(wx(b.x + n / 2), meanHeight(s, b.x, b.z, n) * M, wx(b.z + n / 2)), q, V(1, 1, 1)), model: buildingModel(b.kind, b.tier, Math.floor(hash2(b.x, b.z, 3) * VARIANTS)) }; };
   }
   private syncCity(s: GameState) {
     this.terrain.applyBuildings(s);
@@ -252,12 +277,12 @@ export class View {
       for (const kind of [0, 1]) for (let v = 0; v < 2; v++) {
         const b = new Builder();
         if (kind) conifer(b, 0, 0, 1, 11 + v); else leafTree(b, 0, 0, 1, 21 + v);
-        this.trees.push({ mats: b.parts().map(({ mat, geo }) => { const mesh = new THREE.InstancedMesh(geo, materials()[mat], 5000); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; this.scene.add(mesh); return { mat, mesh }; }) });
+        this.trees.push({ mats: b.parts().map(({ mat, geo }) => { const mesh = new THREE.InstancedMesh(geo, materials()[mat], 5000); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false; if (mat === 'laub' || mat === 'nadel') mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(15000).fill(1), 3); this.scene.add(mesh); return { mat, mesh }; }) });
       }
   }
   private syncTrees(s: GameState) {
     const occ = occupancy(s), n = [0, 0, 0, 0], mt = new THREE.Matrix4(), q = new THREE.Quaternion(), max = this.quality === 'hoch' ? 5000 : this.quality === 'mittel' ? 2200 : 900;
-    const forests = s.buildings.filter((b) => b.kind === 'forst');
+    const tint = new THREE.Color(), forests = s.buildings.filter((b) => b.kind === 'forst');
     this.treeSpots.forEach((t, i) => {
       const x = t.tile % N, z = (t.tile - x) / N;
       if (occ[t.tile] !== 0) return;
@@ -272,10 +297,11 @@ export class View {
       q.setFromAxisAngle(UP, t.r);
       const k = t.s * grow;
       mt.compose(V(t.x, this.terrain.y(t.x, t.z) - 0.05, t.z), q, V(k, k * (0.9 + (i % 7) * 0.04), k));
-      for (const m of this.trees[slot].mats) m.mesh.setMatrixAt(n[slot], mt);
+      const a = hash2(i, 2, 61), c = hash2(i, 3, 61); tint.setRGB(0.82 + a * 0.42, 0.86 + c * 0.26, 0.85 + a * 0.15);
+      for (const m of this.trees[slot].mats) { m.mesh.setMatrixAt(n[slot], mt); if (m.mesh.instanceColor) m.mesh.setColorAt(n[slot], tint); }
       n[slot]++;
     });
-    this.trees.forEach((t, k) => t.mats.forEach((m) => { m.mesh.count = n[k]; m.mesh.instanceMatrix.needsUpdate = true; }));
+    this.trees.forEach((t, k) => t.mats.forEach((m) => { m.mesh.count = n[k]; m.mesh.instanceMatrix.needsUpdate = true; if (m.mesh.instanceColor) m.mesh.instanceColor.needsUpdate = true; }));
   }
 
   // ---------- Alter Hafen ----------
@@ -305,11 +331,12 @@ export class View {
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, uniforms: { uT: { value: 0 }, uS: { value: softSprite() }, uL: { value: V(1, 1, 1) } },
       vertexShader: /* glsl */ `attribute vec4 aPos; attribute vec3 aSeed; uniform float uT; varying vec2 vUv; varying float vA; varying float vK;
-        void main(){ float life = fract(uT * (aSeed.z > 1.5 ? 0.30 : 0.085) + aSeed.x); vUv = uv; vK = aSeed.z;
+        void main(){ float life = fract(uT * (aSeed.z > 2.5 ? 0.9 : aSeed.z > 1.5 ? 0.30 : 0.085) + aSeed.x); vUv = uv; vK = aSeed.z;
         vec3 c = aPos.xyz; float s = aPos.w;
-        if (aSeed.z > 1.5) { c += vec3(sin(aSeed.y * 40.0) * 2.4, life * 2.6, cos(aSeed.y * 31.0) * 1.6 + life * 1.5); vA = (1.0 - life) * life * 1.5; }
+        if (aSeed.z > 2.5) { float an = aSeed.y * 40.0; c += vec3(cos(an) * life * 0.42, 0.35 * life - 1.15 * life * life, sin(an) * life * 0.42); vA = 0.75 * (1.0 - life * 0.6); }
+        else if (aSeed.z > 1.5) { c += vec3(sin(aSeed.y * 40.0) * 2.4, life * 2.6, cos(aSeed.y * 31.0) * 1.6 + life * 1.5); vA = (1.0 - life) * life * 1.5; }
         else { c += vec3(life * life * 5.0 + sin(aSeed.y * 20.0 + life * 5.0) * 0.18, life * 4.2 - life * life * 1.2, life * life * -2.4) * (0.5 + s * 0.5); vA = smoothstep(0.0, 0.06, life) * pow(1.0 - life, 1.7) * 0.62; }
-        float size = (aSeed.z > 1.5 ? 2.2 + life * 3.5 : 0.22 + life * 2.5) * s; float a = aSeed.y * 6.28 + life * (aSeed.y - 0.5) * 3.0;
+        float size = (aSeed.z > 2.5 ? 0.12 + life * 0.14 : aSeed.z > 1.5 ? 2.2 + life * 3.5 : 0.22 + life * 2.5) * s; float a = aSeed.y * 6.28 + life * (aSeed.y - 0.5) * 3.0;
         vec2 q = mat2(cos(a), sin(a), -sin(a), cos(a)) * position.xy * size;
         vec4 mv = modelViewMatrix * vec4(c, 1.0); mv.xy += q; gl_Position = projectionMatrix * mv; }`,
       fragmentShader: /* glsl */ `uniform sampler2D uS; varying vec2 vUv; varying float vA; varying float vK; void main(){ float a = texture2D(uS, vUv).a * vA; vec3 c = vK > 1.5 ? vec3(1.15,1.2,1.22) : mix(vec3(0.34,0.32,0.31), vec3(0.95,0.94,0.92), clamp(vK, 0.0, 1.0)); gl_FragColor = vec4(c * 0.9, a);
@@ -329,6 +356,7 @@ export class View {
     const roads = new Set(s.roads), v = V(0, 0, 0), light: Partial<Record<BuildingKind, number>> = { haus: 0.8, baeckerei: 0.85, raeucherei: 0.65, forst: 0.8, hof: 0.8, rathaus: 0.8, hafen: 0.8 };
     for (const b of s.buildings) {
       const n2 = BUILDINGS[b.kind].size;
+      if (b.kind === 'park') { const y = meanHeight(s, b.x, b.z, n2) * M; add(wx(b.x + 1), y + 1.12, wx(b.z + 1), 1, 3); add(wx(b.x + 1) + 0.02, y + 1.12, wx(b.z + 1), 1, 3); continue; }
       const on = b.owner !== 'player' || (b.kind === 'haus' ? b.pop > 15 && b.id % 3 !== 1 : b.kind === 'rathaus' || b.eff > 0.05);
       if (!on && !b.damaged) continue;
       const m = buildingModel(b.kind, b.tier, Math.floor(hash2(b.x, b.z, 3) * VARIANTS)), y = meanHeight(s, b.x, b.z, n2) * M, r = View.rotationFor(s, b, roads);
@@ -511,10 +539,12 @@ export class View {
     this.terrain.uniforms.uSea.value = this.seaShown;
     this.sky.material.uniforms.time.value = this.time * 60;
     if (this.frames % 20 === 1 || this.envSeason < 0) this.seasonLight(s);
-    if (s.rev !== this.seenRev) { this.syncCity(s); this.seenRev = s.rev; this.seenTreeDay = -99; this.emit(s); }
+    if (s.rev !== this.seenRev) { this.syncCity(s); this.where = this.placeOf(s); this.life.sync(s, this.where); this.seenRev = s.rev; this.seenTreeDay = -99; this.emit(s); }
     if (Math.abs(s.day - this.seenTreeDay) >= DAYS_PER_SEASON / 2) { this.syncTrees(s); this.seenTreeDay = s.day; }
     if (this.frames % 90 === 0) this.emit(s);
     this.syncShips(s, dayPart);
+    WIND.time.value = this.time; this.terrain.uniforms.uClock.value = this.time;
+    this.life.update(s, dt, this.time, this.now, this.winter, this.where);
     const ov = this.terrain.uniforms.uOverlay;
     ov.value += (this.overlay - ov.value) * Math.min(1, dt * 8);
     if (this.overlay > 0) { const key = `${s.rev}:${Math.floor(s.sea)}:${this.selectedParcel}:${s.parcels.filter((p) => p.owner).length}`; if (key !== this.overlayKey) { this.overlayKey = key; this.terrain.paintParcels(s, this.selectedParcel); } }

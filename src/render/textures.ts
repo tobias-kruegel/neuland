@@ -125,7 +125,7 @@ export const cobble = () => surface(256, (u, v) => {
 }, 2);
 
 /** Laub- oder Nadelbüschel mit Transparenz. */
-export function foliage(kind: 'laub' | 'nadel' | 'korn'): THREE.Texture {
+export function foliage(kind: 'laub' | 'nadel' | 'korn' | 'gras'): THREE.Texture {
   const S = 256, c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d')!;
@@ -145,6 +145,12 @@ export function foliage(kind: 'laub' | 'nadel' | 'korn'): THREE.Texture {
         g.strokeStyle = `hsl(${118 + r() * 26} ${24 + r() * 16}% ${13 + r() * 17}%)`; g.lineWidth = 2.2;
         g.beginPath(); g.moveTo(x, yy); g.lineTo(x + s * (5 + r() * 9), yy + 5 + r() * 9); g.stroke();
       }
+    }
+  } else if (kind === 'gras') {
+    for (let i = 0; i < 46; i++) {
+      const x = 18 + r() * (S - 36), h = 90 + r() * 140, lean = (r() - 0.5) * 90, w = 5 + r() * 5;
+      g.fillStyle = `hsl(${68 + r() * 26} ${30 + r() * 18}% ${50 + r() * 26}%)`;
+      g.beginPath(); g.moveTo(x - w, S); g.quadraticCurveTo(x - w * 0.6 + lean * 0.2, S - h * 0.6, x + lean, S - h); g.quadraticCurveTo(x + w * 0.6 + lean * 0.2, S - h * 0.6, x + w, S); g.fill();
     }
   } else {
     for (let i = 0; i < 90; i++) {

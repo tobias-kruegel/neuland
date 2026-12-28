@@ -18,13 +18,14 @@ export function load(n: Slot) {
   const t = read('stand.' + n);
   return t ? deserialize(t) : { ok: false as const, reason: 'Dieser Platz ist leer.' };
 }
-export interface Settings { quality: Quality; sound: boolean }
+export interface Settings { quality: Quality; sound: boolean; life: boolean }
 export function loadSettings(): Settings {
-  const d: Settings = { quality: 'hoch', sound: true };
+  const d: Settings = { quality: 'hoch', sound: true, life: true };
   try {
     const p = JSON.parse(read('einstellungen') ?? '{}') as Partial<Settings>;
     if (p.quality === 'niedrig' || p.quality === 'mittel' || p.quality === 'hoch') d.quality = p.quality;
     if (typeof p.sound === 'boolean') d.sound = p.sound;
+    if (typeof p.life === 'boolean') d.life = p.life;
   } catch { /* unlesbar: Voreinstellung */ }
   return d;
 }

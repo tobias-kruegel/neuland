@@ -4,7 +4,8 @@ import { meanHeight } from '../sim/core';
 import type { GameState } from '../sim/types';
 import { getWorld, heightAt, N, smooth } from '../sim/world';
 import { HALF, M, TILE, tx, wx } from './units';
-import { terrainDetail } from './textures';
+import { cobble, terrainDetail } from './textures';
+import { buildNet } from './roads';
 import { canAuction, DRY_SHARE } from '../sim/auction';
 import { PARTIES } from '../sim/data';
 
@@ -16,11 +17,23 @@ const OW = (OX1 - OX0) / OSTEP + 1, OH = (OZ1 - OZ0) / OSTEP + 1;
 const MASK = 1024;
 
 const COMMON = /* glsl */ `
-uniform sampler2D uDetail, uMask, uParcels;
-uniform float uSea, uSnow, uAutumn, uOverlay, uYear;
+uniform sampler2D uDetail, uMask, uParcels, uRoads, uCobble;
+uniform float uSea, uSnow, uAutumn, uOverlay, uYear, uClock;
 varying vec3 vW;
 vec4 det(vec2 p){ return texture2D(uDetail, p); }
-struct Ground { vec3 c; float rough; float green; float rock; float flatter; };
+struct Ground { vec3 c; float rough; float green; float rock; float flatter; float pave; };
+/** Abstand zur Wegmitte; y: 1 = gepflastert */
+vec2 roadAt(vec2 p){
+  vec2 tc = p / ${TILE.toFixed(1)} + ${(N / 2).toFixed(1)}; ivec2 ti = ivec2(floor(tc));
+  if (ti.x < 0 || ti.y < 0 || ti.x >= ${N} || ti.y >= ${N}) return vec2(9.0, 0.0);
+  vec4 r = texelFetch(uRoads, ti, 0); int k = int(r.r * 255.0 + 0.5); if (k < 16) return vec2(9.0, 0.0);
+  vec2 q = (fract(tc) - 0.5) * 2.0; float d = length(q);
+  if ((k & 1) > 0) d = min(d, length(vec2(min(q.x, 0.0), q.y)));
+  if ((k & 2) > 0) d = min(d, length(vec2(q.x, min(q.y, 0.0))));
+  if ((k & 4) > 0) d = min(d, length(vec2(max(q.x, 0.0), q.y)));
+  if ((k & 8) > 0) d = min(d, length(vec2(q.x, max(q.y, 0.0))));
+  return vec2(d, step(0.5, r.g));
+}
 Ground ground(vec3 w, vec3 n){
   float m = w.y / ${M.toFixed(3)};
   float above = m - uSea;
@@ -42,8 +55,8 @@ Ground ground(vec3 w, vec3 n){
   bed = mix(bed, rock, smoothstep(13.0, 26.0, above + (mid.b - 0.4) * 12.0) * 0.85);
   // Gras: erobert den Boden mit den Jahren
   float gn = big.r * 0.55 + mid.r * 0.55;
-  vec3 grassA = mix(vec3(0.095,0.135,0.04), vec3(0.20,0.245,0.085), 0.18 + mid.r * 0.6 + fine.r * 0.25);
-  vec3 grassB = mix(vec3(0.27,0.255,0.11), vec3(0.37,0.335,0.16), fine.r);
+  vec3 grassA = mix(vec3(0.085,0.145,0.030), vec3(0.195,0.275,0.070), 0.18 + mid.r * 0.6 + fine.r * 0.25);
+  vec3 grassB = mix(vec3(0.27,0.275,0.095), vec3(0.40,0.365,0.15), fine.r);
   vec3 grass = mix(grassA, grassB, smoothstep(0.42, 0.72, big.a * 0.6 + mid.a * 0.5) * 0.65 + uAutumn * 0.4);
   float green = smoothstep(5.0, 19.0, above + (gn - 0.5) * 20.0);
   green *= 1.0 - smoothstep(0.16, 0.34, steep + (mid.b - 0.4) * 0.16);
@@ -51,22 +64,49 @@ Ground ground(vec3 w, vec3 n){
   float rocky = smoothstep(0.13, 0.33, steep + (mid.b - 0.35) * 0.22);
   c = mix(c, rock, rocky);
   float r = mix(0.93, 0.86, rocky);
+  vec4 micro = det(w.xz * 1.15);
+  c *= 0.80 + micro.r * 0.22 + micro.a * 0.18;
   // Hof- und Wegflächen
   vec2 uv = (w.xz / ${(TILE * N).toFixed(1)}) + 0.5;
   vec4 mk = (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) ? texture2D(uMask, uv) : vec4(0.0);
   float edge = (fine.a - 0.5) * 0.5 + (mid.a - 0.5) * 0.4;
   vec3 dirt = mix(vec3(0.26,0.20,0.14), vec3(0.45,0.37,0.27), fine.a * 0.7 + mid.g * 0.3);
   c = mix(c, dirt, smoothstep(0.3, 0.62, mk.g + edge) * 0.8);
-  vec3 road = mix(vec3(0.25,0.225,0.19), vec3(0.43,0.385,0.32), fine.b * 0.6 + fine.a * 0.5);
+  vec3 road = mix(vec3(0.27,0.235,0.185), vec3(0.45,0.39,0.305), fine.b * 0.6 + fine.a * 0.5);
   float rd = smoothstep(0.42, 0.58, mk.r + edge * 0.35);
   c = mix(c, road, rd);
+  vec2 rw = roadAt(w.xz);
+  vec3 cob = texture2D(uCobble, w.xz * 0.85).rgb, slab = texture2D(uCobble, w.xz * 0.05).rgb;
+  float pave = 0.0;
+  if (rw.x < 1.45) {
+    if (rw.y > 0.5) {
+      float px = fwidth(w.x) + fwidth(w.z), aa = clamp(px, 0.012, 0.2);
+      vec3 stone = cob * vec3(0.62, 0.59, 0.55) * (0.8 + mid.a * 0.4);
+      stone *= 1.0 - 0.22 * smoothstep(0.17, 0.0, abs(abs(rw.x - 0.31) - 0.17)); // Fahrspuren
+      vec2 sq = abs(fract(w.xz * 2.0) - 0.5); float joint = smoothstep(0.5, 0.47 - aa, max(sq.x, sq.y));
+      vec3 walk = vec3(0.40, 0.375, 0.325) * (0.8 + fine.a * 0.28 + slab.r * 0.12) * mix(0.72, 1.0, joint);
+      vec3 curb = vec3(0.48, 0.455, 0.405) * (0.85 + fine.b * 0.25);
+      vec3 p3 = mix(stone, curb, smoothstep(0.60 - aa, 0.60, rw.x));
+      p3 = mix(p3, walk, smoothstep(0.66, 0.66 + aa, rw.x));
+      p3 *= 1.0 - 0.45 * smoothstep(0.10, 0.0, 0.61 - rw.x) * step(rw.x, 0.61); // Rinne
+      pave = smoothstep(1.02, 0.96, rw.x);
+      c = mix(c, p3, pave); r = mix(r, rw.x < 0.6 ? 0.72 : 0.85, pave);
+    } else {
+      float k = smoothstep(0.80, 0.52, rw.x + (fine.a - 0.5) * 0.38 + (mid.a - 0.5) * 0.3);
+      float rut = smoothstep(0.13, 0.03, abs(rw.x - 0.33));
+      vec3 lane = road * mix(1.0, 0.70, rut);
+      lane = mix(lane, grass * 1.05, green * smoothstep(0.17, 0.05, rw.x + (fine.r - 0.5) * 0.12) * 0.75);
+      c = mix(c, lane, k); rd = max(rd, k);
+    }
+  }
+  rd = max(rd, pave);
   c *= 1.0 - mk.b * 0.55; // Bodenschatten an Hauswänden
   // Nässe am Ufer und unter Wasser
   float wet = 1.0 - smoothstep(0.1, 2.4, above + (mid.a - 0.5) * 1.2);
   c *= mix(1.0, 0.50, wet);
   r = mix(r, 0.36, wet * smoothstep(-1.0, 0.2, above));
   // Schnee
-  float sn = smoothstep(0.45, 0.62, uSnow * (0.55 + 0.45 * smoothstep(-34.0, 24.0, m)) + (gn - 0.5) * 0.7 - steep * 1.1 - rd * 0.25);
+  float sn = smoothstep(0.45, 0.62, uSnow * (0.55 + 0.45 * smoothstep(-34.0, 24.0, m)) + (gn - 0.5) * 0.7 - steep * 1.1 - rd * 0.25 - pave * smoothstep(0.98, 0.55, rw.x) * 0.5);
   sn = max(sn, smoothstep(38.0, 56.0, m + gn * 14.0) * (1.0 - smoothstep(0.28, 0.5, steep)) * 0.92);
   sn *= smoothstep(0.6, 2.2, above);
   c = mix(c, vec3(0.86,0.89,0.94), sn);
@@ -77,12 +117,17 @@ Ground ground(vec3 w, vec3 n){
     c = mix(c, pc.rgb, pc.a * uOverlay);
   }
   Ground g; g.c = c; g.rough = r;
-  g.green = green * (1.0 - sn); g.rock = rocky; g.flatter = (1.0 - rd * 0.55) * (1.0 - sn * 0.75);
+  g.pave = pave * (1.0 - sn * 0.8);
+  // Wolkenschatten ziehen über das Land
+  float cl = det(w.xz * 0.0028 + uClock * vec2(0.0011, 0.0006)).r * 0.65 + det(w.xz * 0.0061 - uClock * vec2(0.0004, 0.0009)).a * 0.35;
+  g.c *= 1.0 - 0.26 * smoothstep(0.50, 0.64, cl);
+  g.green = green * (1.0 - sn); g.rock = rocky * (1.0 - pave); g.flatter = (1.0 - rd * 0.55) * (1.0 - sn * 0.75);
   return g;
 }
 float relief(vec3 w, vec3 n, Ground g){
   vec4 f = det(w.xz * 0.21), m = det(w.xz * 0.045 + 0.3);
   float soft = mix(f.g * 0.22 + m.g * 0.55 + f.a * 0.35, f.r * 0.8 + m.r * 1.3, g.green);
+  if (g.pave > 0.02) { vec2 q = roadAt(w.xz); float st = q.x < 0.6 ? texture2D(uCobble, w.xz * 0.85).g * 0.18 : q.x < 0.66 ? 0.5 : 0.44; soft = mix(soft, st, g.pave); return soft * mix(g.flatter, 1.0, g.pave); }
   if (g.rock < 0.02) return soft * g.flatter;
   vec3 aw = abs(n); aw /= aw.x + aw.y + aw.z;
   float k = det(w.zy * 0.06).b * aw.x + det(w.xz * 0.06).b * aw.y + det(w.xy * 0.06).b * aw.z;
@@ -100,6 +145,7 @@ export class Terrain {
   uniforms: Record<string, THREE.IUniform>;
   private mask: HTMLCanvasElement;
   private maskTex: THREE.CanvasTexture;
+  private roadTex = new THREE.DataTexture(new Uint8Array(N * N * 4), N, N, THREE.RGBAFormat);
   private parcelCanvas: HTMLCanvasElement;
   private parcelTex: THREE.CanvasTexture;
   readonly bounds = { inner: new THREE.Vector4(wx(X0), wx(Z0), (X1 - X0) * TILE, (Z1 - Z0) * TILE), outer: new THREE.Vector4(wx(OX0), wx(OZ0), (OX1 - OX0) * TILE, (OZ1 - OZ0) * TILE) };
@@ -116,7 +162,7 @@ export class Terrain {
     this.parcelTex = new THREE.CanvasTexture(this.parcelCanvas);
     this.parcelTex.flipY = false; this.parcelTex.colorSpace = THREE.SRGBColorSpace; this.parcelTex.anisotropy = 8;
     this.uniforms = {
-      uDetail: { value: terrainDetail() }, uMask: { value: this.maskTex }, uParcels: { value: this.parcelTex },
+      uDetail: { value: terrainDetail() }, uMask: { value: this.maskTex }, uParcels: { value: this.parcelTex }, uRoads: { value: this.roadTex }, uCobble: { value: cobble().map }, uClock: { value: 0 },
       uSea: { value: -38 }, uSnow: { value: 0 }, uAutumn: { value: 0 }, uOverlay: { value: 0 }, uYear: { value: 0 },
     };
     const mat = this.material();
@@ -204,13 +250,10 @@ export class Terrain {
     g.filter = 'blur(1px)';
     g.strokeStyle = 'rgb(255,0,0)'; g.lineWidth = k * 0.56; g.lineCap = 'round'; g.lineJoin = 'round';
     g.beginPath();
+    const net = buildNet(s), px = this.roadTex.image.data as unknown as Uint8Array; px.fill(0);
+    for (const t of net.tiles) { px[t * 4] = 16 + net.conn[t]; px[t * 4 + 1] = net.paved[t] * 255; }
+    this.roadTex.needsUpdate = true;
     const c = (t: number) => [((t % N) + 0.5) * k, (Math.floor(t / N) + 0.5) * k] as const;
-    for (const t of s.roads) {
-      const [x, y] = c(t);
-      let any = false;
-      for (const d of [1, N]) if (set.has(t + d)) { const [a, b] = c(t + d); g.moveTo(x, y); g.lineTo(a, b); any = true; }
-      if (!any) { g.moveTo(x, y); g.lineTo(x + 0.1, y); }
-    }
     // Zufahrten
     for (const b of s.buildings) {
       const n = BUILDINGS[b.kind].size, door = doorTile(s, b.x, b.z, n, set);
@@ -246,7 +289,7 @@ export class Terrain {
   dispose() {
     this.group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
     (this.mesh.material as THREE.Material).dispose();
-    for (const t of [this.heightTex, this.outerTex, this.maskTex, this.parcelTex, this.uniforms.uDetail.value as THREE.Texture]) t.dispose();
+    for (const t of [this.heightTex, this.outerTex, this.maskTex, this.parcelTex, this.roadTex, this.uniforms.uCobble.value as THREE.Texture, this.uniforms.uDetail.value as THREE.Texture]) t.dispose();
   }
 }
 const canAuctionFast = (s: GameState, p: number) => canAuction(s, p).ok && DRY_SHARE > 0;

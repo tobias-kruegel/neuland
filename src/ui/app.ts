@@ -51,7 +51,7 @@ export class App {
     this.dialog = h('dialog', null); root.append(this.dialog);
     this.dialog.addEventListener('cancel', (e) => { e.preventDefault(); if (this.win) this.open(null); });
     setLocked((why) => this.toast(why + '.', 'warnung'));
-    this.view.setQuality(this.settings.quality);
+    this.view.setQuality(this.settings.quality); this.view.life.setEnabled(this.settings.life);
     this.sound.set(this.settings.sound);
     this.toTitle();
     this.input(canvas);
@@ -79,6 +79,7 @@ export class App {
     this.view.setGhost(s, null); this.view.setMarker(s, null); this.view.selectedParcel = null; this.view.overlay = 0;
     this.view.load(s); this.view.resize();
   }
+  setLife(v: boolean) { this.settings.life = v; saveSettings(this.settings); this.view.life.setEnabled(v); this.paint(); }
   setQuality(q: Quality) { this.settings.quality = q; saveSettings(this.settings); this.view.setQuality(q); this.paint(); }
   setSound(on: boolean) { this.settings.sound = on; saveSettings(this.settings); this.sound.set(on); this.paint(); }
   setSpeed(v: number) { if (this.speed) this.lastSpeed = this.speed; this.speed = v; this.paint(); }

@@ -145,7 +145,8 @@ export function slots(a: App, saving: boolean) {
 }
 export function settings(a: App) {
   return h('div', null, h('div', { class: 'row' }, h('span', null, 'Grafik'), h('span', { class: 'seg' }, (['niedrig', 'mittel', 'hoch'] as const).map((q) => btn(q, () => a.setQuality(q), { pressed: a.settings.quality === q, key: 'q' + q })))),
-    h('div', { class: 'row' }, h('span', null, 'Klänge'), h('span', { class: 'seg' }, btn('an', () => a.setSound(true), { pressed: a.settings.sound }), btn('aus', () => a.setSound(false), { pressed: !a.settings.sound }))));
+    h('div', { class: 'row' }, h('span', null, 'Klänge'), h('span', { class: 'seg' }, btn('an', () => a.setSound(true), { pressed: a.settings.sound }), btn('aus', () => a.setSound(false), { pressed: !a.settings.sound }))),
+    h('div', { class: 'row' }, h('span', null, 'Straßenleben'), h('span', { class: 'seg' }, btn('an', () => a.setLife(true), { pressed: a.settings.life, key: 'le1', name: 'Straßenleben an' }), btn('aus', () => a.setLife(false), { pressed: !a.settings.life, key: 'le0', name: 'Straßenleben aus' }))));
 }
 function menu(a: App) {
   const s = a.s;
