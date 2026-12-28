@@ -49,7 +49,7 @@ function children(host: Node, next: Node) {
 function node(a: Node, b: Node) {
   if (a.nodeType === Node.TEXT_NODE) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
   if (!(a instanceof HTMLElement) || !(b instanceof HTMLElement)) return;
-  for (const n of a.getAttributeNames()) if (!b.hasAttribute(n)) a.removeAttribute(n);
+  for (const n of a.getAttributeNames()) if (!b.hasAttribute(n) && !(n === 'open' && a instanceof HTMLDetailsElement)) a.removeAttribute(n); // Aufgeklapptes bleibt offen
   for (const n of b.getAttributeNames()) { const v = b.getAttribute(n)!; if (a.getAttribute(n) !== v) a.setAttribute(n, v); }
   const x = a as unknown as Any, y = b as unknown as Any;
   for (const e of EVENTS) if (x[e] !== y[e]) x[e] = y[e];
