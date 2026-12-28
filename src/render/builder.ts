@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import * as T from './textures';
 
 export type Mat = 'putz' | 'ziegel' | 'dach' | 'holz' | 'beton' | 'metall' | 'glas' | 'farbe' | 'pflaster' | 'salz' | 'wasser' | 'korn' | 'laub' | 'nadel' | 'stoff' | 'lack' | 'fahne' | 'gras';
-const TILE_SIZE: Record<Mat, number> = { putz: 3, ziegel: 1.0, dach: 1.1, holz: 1.5, beton: 7, metall: 2, glas: 1, farbe: 1, pflaster: 1.6, salz: 2, wasser: 2, korn: 1, laub: 1, nadel: 1, stoff: 2, lack: 1, fahne: 1, gras: 1 };
+const TILE_SIZE: Record<Mat, number> = { putz: 3, ziegel: 0.52, dach: 0.85, holz: 1.1, beton: 7, metall: 2, glas: 1, farbe: 1, pflaster: 0.95, salz: 2, wasser: 2, korn: 1, laub: 1, nadel: 1, stoff: 2, lack: 1, fahne: 1, gras: 1 };
 /** Gemeinsame Uhr für alles, was sich im Wind bewegt. */
 export const WIND: { time: THREE.IUniform<number>; force: THREE.IUniform<number>; snow: THREE.IUniform<number> } = { time: { value: 0 }, force: { value: 1 }, snow: { value: 0 } };
 
@@ -12,18 +12,19 @@ export function materials(): Record<Mat, THREE.Material> {
   const std = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, envMapIntensity: 0.6, ...p });
   // Schnee bleibt auf allem liegen, was nach oben zeigt
   const snowy = (m: THREE.MeshStandardMaterial) => { m.onBeforeCompile = snow; m.customProgramCacheKey = () => 'schnee'; return m; };
+  const old = (m: THREE.MeshStandardMaterial, k: Wear, frost = false) => { m.onBeforeCompile = (s) => { weather(s, k); if (frost) snow(s); }; m.customProgramCacheKey = () => 'alt-' + k.join() + frost; return m; };
   const leaf = (kind: 'laub' | 'nadel' | 'korn' | 'gras') => {
-    const m = std({ map: T.foliage(kind), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.35 });
+    const m = std({ map: T.foliage(kind), alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.35, alphaToCoverage: true });
     // Blätter behalten die nach außen gerichtete Normale auch auf der Rückseite
-    m.onBeforeCompile = (s) => { wind(s, kind === 'korn' || kind === 'gras' ? SWAY.halm : SWAY.krone); snow(s); s.fragmentShader = s.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
-    m.customProgramCacheKey = () => 'blatt-' + (kind === 'korn' || kind === 'gras');
+    m.onBeforeCompile = (s) => { wind(s, (kind === 'gras' ? 'transformed *= smoothstep(62.0, 30.0, distance(cameraPosition, wp)); ' : '') + (kind === 'korn' || kind === 'gras' ? SWAY.halm : SWAY.krone)); snow(s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', LEAF_MIP).replace('#include <lights_fragment_end>', LEAF_LIGHT).replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); };
+    m.customProgramCacheKey = () => 'blatt-' + (kind === 'laub' || kind === 'nadel' ? 'krone' : kind);
     return m;
   };
   mats = {
-    putz: std({ ...T.plaster(), roughness: 0.92 }), ziegel: std({ ...T.brick(), roughness: 0.9 }), dach: snowy(std({ ...T.roofTiles(), roughness: 0.78 })),
-    holz: snowy(std({ ...T.planks(), roughness: 0.88 })), beton: snowy(std({ ...T.concrete(), roughness: 0.93 })), metall: std({ ...T.metal(), roughness: 0.52, metalness: 0.55, envMapIntensity: 0.9 }),
-    glas: std({ color: 0x2a3a44, roughness: 0.06, metalness: 0.35, envMapIntensity: 1.5 }), farbe: std({ roughness: 0.6 }), pflaster: snowy(std({ ...T.cobble(), roughness: 0.88 })),
-    salz: std({ color: 0xf2efe8, roughness: 0.65, ...{ normalMap: T.plaster().normalMap } }), wasser: std({ color: 0x5f8c92, roughness: 0.05, metalness: 0.25, envMapIntensity: 1.3 }),
+    putz: old(std({ ...T.plaster(), roughness: 0.92 }), [0.26, 0.30, 0]), ziegel: old(std({ ...T.brick(), roughness: 0.9 }), [0.42, 0.30, 0]), dach: old(std({ ...T.roofTiles(), roughness: 0.82 }), [0.55, 0.12, 0.30], true),
+    holz: old(std({ ...T.planks(), roughness: 0.88 }), [0.40, 0.25, 0], true), beton: old(std({ ...T.concrete(), roughness: 0.93 }), [0.28, 0.28, 0], true), metall: old(std({ ...T.metal(), roughness: 0.6, metalness: 0.45, envMapIntensity: 0.8 }), [0.35, 0.30, 0]),
+    glas: glass(std({ color: 0x2a3a44, roughness: 0.05, metalness: 0.0, envMapIntensity: 2.2 })), farbe: std({ roughness: 0.6 }), pflaster: snowy(std({ ...T.cobble(), roughness: 0.88 })),
+    salz: std({ color: 0xf2efe8, roughness: 0.65, ...{ normalMap: T.plaster().normalMap } }), wasser: std({ color: 0x55706c, roughness: 0.08, metalness: 0.1, envMapIntensity: 0.85 }),
     korn: leaf('korn'), laub: leaf('laub'), nadel: leaf('nadel'), stoff: std({ roughness: 0.7, side: THREE.DoubleSide }),
     lack: std({ roughness: 0.28, metalness: 0.15, envMapIntensity: 1.1 }), fahne: flag(std({ roughness: 0.8, side: THREE.DoubleSide })), gras: leaf('gras'),
   };
@@ -51,6 +52,58 @@ function snow(s: THREE.WebGLProgramParametersWithUniforms) {
     float frost = uFrost * smoothstep(0.35, 0.72, inverseTransformDirection(normal, viewMatrix).y) * 0.9;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.84, 0.87, 0.92), frost);`);
 }
+/** Alterung: [Flecken, Regenspuren, Moos]. Muster hängen am Standort, dadurch gleicht kein Haus dem anderen. */
+type Wear = [number, number, number];
+function weather(s: THREE.WebGLProgramParametersWithUniforms, [spots, rain, moss]: Wear) {
+  s.uniforms.uGrit = { value: T.terrainDetail() };
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt, vFace; varying float vUp;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    vec4 at0 = vec4(position, 1.0); vec3 fa = normal;
+    #ifdef USE_INSTANCING
+      at0 = instanceMatrix * at0; fa = mat3(instanceMatrix) * fa;
+    #endif
+    vAt = (modelMatrix * at0).xyz; vFace = mat3(modelMatrix) * fa; vUp = position.y;`);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uGrit; varying vec3 vAt, vFace; varying float vUp;').replace('#include <color_fragment>', `#include <color_fragment>
+    vec3 fa = abs(normalize(vFace)); vec2 gq = fa.y > 0.8 ? vAt.xz : vec2(fa.x > fa.z ? vAt.z : vAt.x, vAt.y);
+    vec4 g1 = texture2D(uGrit, gq * 0.045), g2 = texture2D(uGrit, gq * 0.23 + 0.37);
+    float spot = g1.r * 0.6 + g2.a * 0.45, run = texture2D(uGrit, vec2(gq.x * 0.16, gq.y * 0.016)).a * 0.6 + g1.r * 0.25 + g2.r * 0.15, wall = 1.0 - smoothstep(0.5, 0.8, fa.y);
+    diffuseColor.rgb *= 1.0 + (spot - 0.52) * 2.0 * ${spots.toFixed(2)};
+    diffuseColor.rgb *= 1.0 - wall * ${rain.toFixed(2)} * smoothstep(0.44, 0.66, run) * vec3(0.9, 0.95, 1.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.115, 0.09), wall * smoothstep(0.45, 0.0, vUp + (g2.a - 0.5) * 0.35) * 0.42);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.115, 0.055), ${moss.toFixed(2)} * smoothstep(0.52, 0.70, g1.a * 0.55 + g2.r * 0.5));`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (spot - 0.5) * 0.35, 0.3, 1.0);');
+}
+/** Fensterscheiben: dahinter dunkle Räume, Vorhänge und Rollos; jede Scheibe spiegelt etwas anders. Fenster aus win() haben Grün = 0. */
+function glass(m: THREE.MeshStandardMaterial) {
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPane; varying float vRnd;').replace('#include <begin_vertex>', `#include <begin_vertex>
+      vPane = uv; vRnd = color.r;
+      #ifdef USE_INSTANCING
+        vRnd = fract(color.r * 7.31 + dot(floor(instanceMatrix[3].xz), vec2(0.137, 0.311)));
+      #endif`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vPane; varying float vRnd;').replace('#include <color_fragment>', `
+      bool pane = vColor.g < 0.01; float cloth = 0.0;
+      if (pane) {
+        vec2 g = vPane; float a = fract(vRnd * 13.7), b = fract(vRnd * 29.3), w = 0.14 + 0.22 * fract(vRnd * 5.1);
+        vec3 room = mix(vec3(0.010, 0.012, 0.014), vec3(0.050, 0.040, 0.030), g.y * (0.3 + a));
+        float drape = a > 0.30 ? smoothstep(w + 0.02, w, min(g.x, 1.0 - g.x) + (1.0 - g.y) * 0.05) : 0.0, blind = b > 0.66 ? step(1.0 - (b - 0.6) * 1.6, g.y) : 0.0;
+        vec3 fabric = mix(vec3(0.42, 0.38, 0.31), vec3(0.30, 0.27, 0.22), fract(vRnd * 3.3)) * (0.72 + 0.28 * sin(g.x * 85.0 + a * 6.0));
+        room = mix(room, fabric, drape * 0.75); room = mix(room, vec3(0.36, 0.32, 0.24), blind * 0.8); cloth = max(drape, blind);
+        room *= mix(0.35, 1.0, smoothstep(1.0, 0.78, g.y)) * mix(0.6, 1.0, smoothstep(0.0, 0.08, min(g.x, 1.0 - g.x)));
+        diffuseColor.rgb = room;
+      }`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (pane) normal = normalize(normal + (vec3(fract(vRnd * 17.0), fract(vRnd * 41.0), fract(vRnd * 23.0)) - 0.5) * 0.09 + vec3(sin(vPane.y * 9.0 + vRnd * 6.0), sin(vPane.x * 7.0 + vRnd * 9.0), 0.0) * 0.012);`);
+  };
+  m.customProgramCacheKey = () => 'scheibe';
+  return m;
+}
+/** Blattwerk behält in der Ferne seine Dichte. */
+const LEAF_MIP = `#include <map_fragment>
+  { vec2 tq = vMapUv * vec2(textureSize(map, 0)); float mip = max(0.0, 0.5 * log2(max(dot(dFdx(tq), dFdx(tq)), dot(dFdy(tq), dFdy(tq))))); diffuseColor.a = min(1.0, diffuseColor.a * (1.0 + mip * 0.22)); }`;
+/** Sonne scheint durch die Blätter. */
+const LEAF_LIGHT = `#include <lights_fragment_end>
+  #if NUM_DIR_LIGHTS > 0
+    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 1.0, 0.55) * directionalLights[0].color * 0.09 * pow(max(0.0, dot(-geometryViewDir, directionalLights[0].direction) * 0.5 + 0.5), 3.0);
+  #endif`;
 function flag(m: THREE.MeshStandardMaterial) {
   // uv.x läuft vom Mast (0) zum freien Ende (1)
   m.onBeforeCompile = (s) => { wind(s, 'float fl = uv.x; transformed += normal * sin(uWind * 5.0 - fl * 7.0 + wp.x) * 0.075 * fl; transformed.y -= fl * fl * 0.05;'); };
@@ -67,6 +120,7 @@ const WHITE: Col = [1, 1, 1];
 /** Kleiner Baukasten für Gebäudeformen. y = 0 ist der Boden, +z zeigt zur Straße. */
 export class Builder {
   bufs = new Map<Mat, Buf>();
+  private panes = 0;
   private m = new THREE.Matrix4();
   /** Abdunklung in Bodennähe und unter Traufen */
   ao = true;
@@ -196,11 +250,13 @@ export class Builder {
   win(x: number, y: number, z: number, dir: number, w = 0.26, h = 0.42, frame: Col = [0.93, 0.91, 0.85], sill = true): this {
     return this.at(x, y, z, (dir * Math.PI) / 2, () => {
       const ao = this.ao; this.ao = false;
-      this.box('farbe', 0, -0.03, 0.005, w + 0.09, h + 0.07, 0.05, frame);
-      this.box('glas', 0, 0, 0.012, w, h, 0.05, [1, 1, 1]);
-      this.box('farbe', 0, 0, 0.018, 0.022, h, 0.05, frame);
-      this.box('farbe', 0, h * 0.62, 0.018, w, 0.022, 0.05, frame);
-      if (sill) this.box('beton', 0, -0.07, 0.03, w + 0.14, 0.045, 0.11, [0.95, 0.93, 0.88]);
+      // Leibung und Rahmen stehen vor, die Scheibe liegt zurück
+      const f: Col = [frame[0] * 0.86, frame[1] * 0.85, frame[2] * 0.82], t = 0.022, W = w / 2;
+      this.quad('glas', new V(-W, 0, 0.012), new V(W, 0, 0.012), new V(W, h, 0.012), new V(-W, h, 0.012), [(this.panes++ * 0.61803) % 1, 0, 0], [0, 0, 1, 0, 1, 1, 0, 1]);
+      this.box('farbe', -W - t / 2, -t, 0.015, t, h + t * 2, 0.06, f).box('farbe', W + t / 2, -t, 0.015, t, h + t * 2, 0.06, f);
+      this.box('farbe', 0, h, 0.02, w + t * 2, t * 1.6, 0.07, f).box('farbe', 0, -t, 0.015, w, t, 0.06, f);
+      for (const [x0, y0, x1, y1] of [[-0.008, 0, 0.008, h], [-W, h * 0.64, W, h * 0.64 + 0.015]]) this.quad('farbe', new V(x0, y0, 0.022), new V(x1, y0, 0.022), new V(x1, y1, 0.022), new V(x0, y1, 0.022), f);
+      if (sill) this.box('beton', 0, -0.06, 0.03, w + 0.1, 0.032, 0.1, [0.84, 0.82, 0.77]);
       this.ao = ao;
     });
   }

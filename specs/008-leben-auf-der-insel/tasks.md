@@ -31,5 +31,5 @@
 ## Phase 6: Prüfung
 
 - [x] T012 `npm run e2e -- leben`: SC-001, SC-003, SC-004, FR-015
-- [x] T013 `npm run e2e -- spaet` und `-- anordnung`: SC-002
+- [x] T013 `npm run e2e -- tempo`: SC-002
 - [ ] T014 Offen: SC-002 auf schwächeren Grafikkarten nicht gemessen

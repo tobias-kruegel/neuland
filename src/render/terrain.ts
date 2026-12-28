@@ -57,7 +57,10 @@ Ground ground(vec3 w, vec3 n){
   float gn = big.r * 0.55 + mid.r * 0.55;
   vec3 grassA = mix(vec3(0.085,0.145,0.030), vec3(0.195,0.275,0.070), 0.18 + mid.r * 0.6 + fine.r * 0.25);
   vec3 grassB = mix(vec3(0.27,0.275,0.095), vec3(0.40,0.365,0.15), fine.r);
-  vec3 grass = mix(grassA, grassB, smoothstep(0.42, 0.72, big.a * 0.6 + mid.a * 0.5) * 0.65 + uAutumn * 0.4);
+  grassA *= 0.72 + 0.62 * det(w.xz * 0.43 + 0.2).r;
+  float tall = smoothstep(0.50, 0.64, det(w.xz * 0.019 + 0.6).r * 0.7 + fine.a * 0.3); // höhere Wiese in Flecken
+  grassA *= mix(vec3(1.0), vec3(0.70, 0.74, 0.62), tall);
+  vec3 grass = mix(grassA, grassB, smoothstep(0.42, 0.72, big.a * 0.6 + mid.a * 0.5) * 0.50 + uAutumn * 0.4);
   float green = smoothstep(5.0, 19.0, above + (gn - 0.5) * 20.0);
   green *= 1.0 - smoothstep(0.16, 0.34, steep + (mid.b - 0.4) * 0.16);
   vec3 c = mix(bed, grass, green);
@@ -65,7 +68,7 @@ Ground ground(vec3 w, vec3 n){
   c = mix(c, rock, rocky);
   float r = mix(0.93, 0.86, rocky);
   vec4 micro = det(w.xz * 1.15);
-  c *= 0.80 + micro.r * 0.22 + micro.a * 0.18;
+  c *= 0.62 + micro.r * 0.42 + micro.a * 0.30;
   // Hof- und Wegflächen
   vec2 uv = (w.xz / ${(TILE * N).toFixed(1)}) + 0.5;
   vec4 mk = (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) ? texture2D(uMask, uv) : vec4(0.0);
@@ -76,7 +79,7 @@ Ground ground(vec3 w, vec3 n){
   float rd = smoothstep(0.42, 0.58, mk.r + edge * 0.35);
   c = mix(c, road, rd);
   vec2 rw = roadAt(w.xz);
-  vec3 cob = texture2D(uCobble, w.xz * 0.85).rgb, slab = texture2D(uCobble, w.xz * 0.05).rgb;
+  vec3 cob = texture2D(uCobble, w.xz * 1.5).rgb, slab = texture2D(uCobble, w.xz * 0.05).rgb;
   float pave = 0.0;
   if (rw.x < 1.45) {
     if (rw.y > 0.5) {
@@ -127,7 +130,7 @@ Ground ground(vec3 w, vec3 n){
 float relief(vec3 w, vec3 n, Ground g){
   vec4 f = det(w.xz * 0.21), m = det(w.xz * 0.045 + 0.3);
   float soft = mix(f.g * 0.22 + m.g * 0.55 + f.a * 0.35, f.r * 0.8 + m.r * 1.3, g.green);
-  if (g.pave > 0.02) { vec2 q = roadAt(w.xz); float st = q.x < 0.6 ? texture2D(uCobble, w.xz * 0.85).g * 0.18 : q.x < 0.66 ? 0.5 : 0.44; soft = mix(soft, st, g.pave); return soft * mix(g.flatter, 1.0, g.pave); }
+  if (g.pave > 0.02) { vec2 q = roadAt(w.xz); float st = q.x < 0.6 ? texture2D(uCobble, w.xz * 1.5).g * 0.11 : q.x < 0.66 ? 0.5 : 0.44; soft = mix(soft, st, g.pave); return soft * mix(g.flatter, 1.0, g.pave); }
   if (g.rock < 0.02) return soft * g.flatter;
   vec3 aw = abs(n); aw /= aw.x + aw.y + aw.z;
   float k = det(w.zy * 0.06).b * aw.x + det(w.xz * 0.06).b * aw.y + det(w.xy * 0.06).b * aw.z;
@@ -289,7 +292,7 @@ export class Terrain {
   dispose() {
     this.group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
     (this.mesh.material as THREE.Material).dispose();
-    for (const t of [this.heightTex, this.outerTex, this.maskTex, this.parcelTex, this.roadTex, this.uniforms.uCobble.value as THREE.Texture, this.uniforms.uDetail.value as THREE.Texture]) t.dispose();
+    for (const t of [this.heightTex, this.outerTex, this.maskTex, this.parcelTex, this.roadTex, this.uniforms.uCobble.value as THREE.Texture]) t.dispose();
   }
 }
 const canAuctionFast = (s: GameState, p: number) => canAuction(s, p).ok && DRY_SHARE > 0;

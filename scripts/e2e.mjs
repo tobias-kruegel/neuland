@@ -144,9 +144,6 @@ const parts = {
     await s(() => { const a = window.app; a.view.cam.dist = 20; }); await p.waitForTimeout(1300); await shot('nah');
     await s(() => { const a = window.app; a.toggleParcels(); a.view.cam.dist = 165; }); await p.waitForTimeout(1500); await shot('parzellen');
     await s(() => { const a = window.app; a.toggleParcels(); a.s.treasury = 60000; a.speed = 4; });
-    const f0 = await s(() => window.app.view.frames); const slow = await s(() => new Promise((r) => { let l = performance.now(), m = 0, n = 0; const f = (t) => { m = Math.max(m, t - l); l = t; ++n < 400 ? requestAnimationFrame(f) : r(m); }; requestAnimationFrame(f); }));
-    await p.waitForTimeout(2500); const fps = await s(() => new Promise((r) => { const a = window.app, n = a.view.frames, t = performance.now(); setTimeout(() => r(((a.view.frames - n) / (performance.now() - t)) * 1000), 2500); }));
-    ok(`Große Stadt flüssig (${fps.toFixed(0)} Bilder/s, längstes Bild ${slow.toFixed(0)} ms)`, fps >= 45 && f0 > 0, { fps, slow });
     for (const q of ['niedrig', 'mittel']) { await s((x) => window.app.setQuality(x), q); await p.waitForTimeout(700); await shot('stufe-' + q); }
     ok('Keine Fehler in der Konsole', !errors.length, errors);
   },
@@ -175,7 +172,19 @@ const parts = {
     await s(() => window.app.open('menue')); await p.getByRole('button', { name: 'Straßenleben aus' }).click();
     ok('FR-015: Straßenleben lässt sich ausschalten und bleibt gemerkt', await s(() => !window.app.view.life.enabled && JSON.parse(localStorage.getItem('inselspiel.einstellungen')).life === false));
     await p.getByRole('button', { name: 'Straßenleben an' }).click(); await s(() => { const a = window.app; a.open(null); a.view.cam.dist = 13; }); await p.waitForTimeout(1500); await shot('nah');
+    const steps = await s(async () => { const v = window.app.view, r = {}; for (const q of ['niedrig', 'mittel', 'hoch']) { v.setQuality(q); await new Promise((f) => setTimeout(f, 500)); r[q] = v.composer?.passes.some((x) => x.constructor.name.endsWith('AoPass')) ?? false; } return r; });
+    ok('009: Raumschatten auf mittel und hoch, niedrig bleibt schlank', !steps.niedrig && steps.mittel && steps.hoch, steps);
     ok('Keine Fehler in der Konsole', !errors.length, errors);
+  },
+  // Läuft nach den anderen allein, sonst messen sich die Teile gegenseitig
+  async tempo() {
+    const { p } = await open({ width: 1920, height: 1080 }), { ok, s, b } = tool('tempo', p); await b('Neues Spiel').click();
+    { await p.waitForTimeout(800); const f0 = await s(() => window.app.view.frames); await p.waitForTimeout(4000); const fps = ((await s(() => window.app.view.frames)) - f0) / 4;
+    ok(`Full HD flüssig auf hoch (${fps.toFixed(0)} Bilder/s)`, fps >= 45, fps); }
+    await s(async () => { const a = window.app, { playBot } = await import('/tests/bot.ts'), g = playBot(7, 8); g.pending = []; a.reset(g); a.s.treasury = 60000; a.view.focus(62, 80, 45); a.speed = 4; a.paint(); }); await p.waitForTimeout(1500);
+    const f0 = await s(() => window.app.view.frames); const slow = await s(() => new Promise((r) => { let l = performance.now(), m = 0, n = 0; const f = (t) => { m = Math.max(m, t - l); l = t; ++n < 400 ? requestAnimationFrame(f) : r(m); }; requestAnimationFrame(f); }));
+    await p.waitForTimeout(2500); const fps = await s(() => new Promise((r) => { const a = window.app, n = a.view.frames, t = performance.now(); setTimeout(() => r(((a.view.frames - n) / (performance.now() - t)) * 1000), 2500); }));
+    ok(`Große Stadt flüssig (${fps.toFixed(0)} Bilder/s, längstes Bild ${slow.toFixed(0)} ms)`, fps >= 45 && f0 > 0, { fps, slow });
   },
   async anordnung() {
     const { p, errors } = await open(), { ok, shot, s, b } = tool('anordnung', p);
@@ -197,13 +206,13 @@ const parts = {
     for (const w of ['handel', 'amt', 'erfindung', 'diplomatie', 'meldung', 'menue', 'hilfe', 'lizenzen']) { await s((x) => window.app.open(x), w); r = await contrast(); const box = await p.locator('dialog .win').boundingBox(); ok(`Fenster ${w}: Kontrast, Namen, Größe`, !r.low.length && !r.nameless && box.y >= 0 && box.y + box.height <= 720, { ...r, box }); await shot('w-' + w); }
     await s(() => window.app.open(null));
     await p.setViewportSize({ width: 1920, height: 1080 }); await s(() => { const a = window.app; a.speed = 1; });
-    await p.waitForTimeout(800); const f0 = await s(() => window.app.view.frames); await p.waitForTimeout(4000); const fps = ((await s(() => window.app.view.frames)) - f0) / 4;
-    ok(`Full HD flüssig auf hoch (${fps.toFixed(0)} Bilder/s)`, fps >= 45, fps);
     ok('Keine Fehler in der Konsole', !errors.length, errors);
   },
 };
 const want = process.argv.slice(2).filter((a) => a in parts);
-await Promise.all((want.length ? want : Object.keys(parts)).map((k) => parts[k]().catch((e) => { bad++; console.log(`FEHLER ${k}: Abbruch`, e.message.split('\n').slice(0, 4).join(' ')); })));
+const run = (k) => parts[k]().catch((e) => { bad++; console.log(`FEHLER ${k}: Abbruch`, e.message.split('\n').slice(0, 4).join(' ')); }), list = want.length ? want : Object.keys(parts);
+await Promise.all(list.filter((k) => k !== 'tempo').map(run));
+if (list.includes('tempo')) { for (const c of browser.contexts()) await c.close(); await run('tempo'); }
 await browser.close(); await server.close();
 console.log(bad ? `${bad} Prüfungen fehlgeschlagen` : 'Alle Prüfungen bestanden');
 process.exit(bad ? 1 : 0);

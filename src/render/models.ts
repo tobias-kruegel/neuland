@@ -31,8 +31,8 @@ function fence(b: Builder, r: number, gap = 0.6) {
   }
 }
 function flowerBox(b: Builder, x: number, y: number, z: number, w: number) {
-  b.box('holz', x, y, z, w, 0.07, 0.08, hex(0x7a5236)); const n = Math.max(3, Math.round(w / 0.085)), c = [0xc9402f, 0x5a7a34, 0xe8b0b8, 0xc9402f, 0x5a7a34, 0xf2ead8];
-  for (let i = 0; i < n; i++) b.box('farbe', x + ((i + 0.5) / n - 0.5) * w, y + 0.06, z, 0.06, 0.05 + (i % 3) * 0.015, 0.07, hex(c[i % 6]));
+  b.box('holz', x, y, z, w, 0.06, 0.08, hex(0x5f4534)); const n = Math.max(2, Math.round(w / 0.12)), c = [0xb23a2c, 0xc98a92, 0xb23a2c, 0xe6dcc4];
+  for (let i = 0; i < n; i++) { const q = x + ((i + 0.5) / n - 0.5) * w; leafTuft(b, q, y + 0.09, z, 0.075); for (let k = 0; k < 3; k++) b.box('farbe', q + (k - 1) * 0.035, y + 0.09 + (k % 2) * 0.03, z + 0.03, 0.022, 0.022, 0.022, hex(c[(i + k) % 4])); }
 }
 function shutters(b: Builder, x: number, y: number, z: number, w: number, h: number, c: Col) { for (const s of [-1, 1]) b.box('holz', x + s * (w / 2 + 0.11), y - 0.02, z, 0.12, h + 0.05, 0.035, c); }
 function pipes(b: Builder, w: number, d: number, z: number, y: number) { for (const x of [-1, 1]) for (const k of [-1, 1]) b.box('metall', x * (w / 2 - 0.08), 0.1, z + k * (d / 2 + 0.03), 0.045, y - 0.12, 0.045, hex(0x7d8a86)); }
@@ -282,32 +282,39 @@ export function boat(b: Builder, l: number, col: Col = hex(0x9a4a34)) {
   for (let i = 0; i < n; i++) { const a = i / n, c = (i + 1) / n, x = (t: number) => (t - 0.5) * l * 1.6; for (const s of [1, -1]) { const q = [V(x(a), 0.05, s * sec(a) * 0.5), V(x(c), 0.05, s * sec(c) * 0.5), V(x(c), 0.26 * l + 0.04, s * sec(c)), V(x(a), 0.26 * l + 0.04, s * sec(a))]; if (s < 0) q.reverse(); b.quad('stoff', q[0], q[1], q[2], q[3], col); } }
 }
 export function leafTree(b: Builder, x: number, z: number, s: number, seed: number) {
-  const h = 1.15 * s, r = (k: number) => hash2(k, seed, 91);
-  b.lathe('holz', x, 0, z, [[0.11 * s, 0], [0.07 * s, h * 0.6], [0.03 * s, h * 1.2]], 7, hex(0x5e4c3c));
-  // Mehrere versetzte Kronenballen statt einer Kugel
-  const lobes = [[0, 1.25, 0, 0.62], [0.42, 0.95, 0.1, 0.46], [-0.36, 1.0, 0.24, 0.48], [0.02, 0.98, -0.42, 0.45], [0.12, 1.68, 0.06, 0.4]];
-  lobes.forEach(([lx, ly, lz, lr], q) => {
-    const c = V(x + (lx + (r(q) - 0.5) * 0.2) * s, h * ly, z + (lz + (r(q + 9) - 0.5) * 0.2) * s);
+  const h = 1.3 * s, r = (k: number) => hash2(k, seed, 91), bark = hex(0x54473a);
+  b.lathe('holz', x, 0, z, [[0.13 * s, 0], [0.075 * s, 0.12 * s], [0.055 * s, h * 0.6], [0.02 * s, h * 1.3]], 8, bark);
+  // Unregelmäßige Krone aus vielen kleinen Büscheln an kräftigen Ästen
+  const lobes = 8;
+  for (let q = 0; q < lobes; q++) {
+    const a = q * 2.4 + r(q) * 0.9, up = q / (lobes - 1), out = (0.5 - up * 0.36) * (0.75 + r(q + 20) * 0.5) * s, lr = (0.46 - up * 0.1) * (0.8 + r(q + 30) * 0.35) * s;
+    const c = V(x + Math.cos(a) * out, h * (0.72 + up * 0.78), z + Math.sin(a) * out);
+    b.bar('holz', V(x, h * (0.42 + up * 0.5), z), c, 0.035 * s, bark);
     for (let i = 0; i < 15; i++) {
-      const k = q * 40 + i, a = r(k) * 6.283, el = Math.asin(r(k + 50) * 1.7 - 0.7), n = V(Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el));
-      const p = c.clone().addScaledVector(n, lr * s * 0.62), w = lr * s * (0.55 + r(k + 13) * 0.35), t = V(r(k + 7) - 0.5, r(k + 8) - 0.5, r(k + 9) - 0.5).normalize(), right = n.clone().cross(t).normalize(), up = right.clone().cross(n).normalize();
-      const shade = (0.42 + 0.5 * (n.y * 0.5 + 0.5)) * (0.75 + (p.y / (h * 2)) * 0.4) * (0.85 + r(k + 3) * 0.3);
-      b.card('laub', p, right.multiplyScalar(w), up.multiplyScalar(w), n.clone().multiplyScalar(0.8).add(V((p.x - x) / s * 0.6, 0.35 + (p.y - h) / s * 0.5, (p.z - z) / s * 0.6)).normalize(), [shade, shade, shade * 0.95]);
-    }
-  });
-}
-export function conifer(b: Builder, x: number, z: number, s: number, seed: number) {
-  const h = 2.5 * s, r = (k: number) => hash2(k, seed, 57);
-  b.lathe('holz', x, 0, z, [[0.08 * s, 0], [0.02 * s, h * 0.72]], 6, hex(0x5e4a3a));
-  for (let l = 0; l < 6; l++) {
-    const t = l / 6, y = h * (0.2 + t * 0.74), w = 0.72 * s * (1 - t * 0.82), k0 = 5;
-    for (let k = 0; k < k0; k++) {
-      const a = (k / k0) * 6.283 + r(l * 7 + k) * 0.7 + l, out = V(Math.cos(a), 0, Math.sin(a)), side = V(-Math.sin(a), 0, Math.cos(a));
-      const p = V(x, y, z).addScaledVector(out, w * 0.42), up = out.clone().multiplyScalar(-w * 0.55).add(V(0, h * 0.13, 0)), sh = 0.6 + t * 0.55;
-      if (l === 5 && k < 3) b.card('nadel', V(x, h * 0.93, z), side.clone().multiplyScalar(0.17 * s), V(0, h * 0.13, 0), out.clone().add(V(0, 0.5, 0)).normalize(), [1.1, 1.1, 1.1]);
-      b.card('nadel', p, side.multiplyScalar(w * 0.62), up, out.clone().multiplyScalar(0.7).add(V(0, 0.75, 0)).normalize(), [sh, sh, sh]);
+      const k = q * 40 + i, t = r(k + 60) * 6.283, el = Math.asin(r(k + 50) * 1.75 - 0.75), n = V(Math.cos(t) * Math.cos(el), Math.sin(el) * 0.8, Math.sin(t) * Math.cos(el));
+      const p = c.clone().addScaledVector(n, lr * (0.5 + r(k + 5) * 0.4)), w = lr * (0.5 + r(k + 13) * 0.3), e = V(r(k + 7) - 0.5, r(k + 8) - 0.5, r(k + 9) - 0.5).normalize();
+      const f = n.clone().add(e.clone().multiplyScalar(0.9)).normalize(), right = f.clone().cross(e).normalize(), top = right.clone().cross(f).normalize();
+      // Innen und unten dunkel, außen und oben hell
+      const deep = Math.min(1, Math.hypot(p.x - x, (p.y - h) * 0.9, p.z - z) / (0.85 * s)), shade = (0.38 + deep * 0.42 + Math.max(0, n.y) * 0.22) * (0.85 + r(k + 3) * 0.3);
+      b.card('laub', p, right.multiplyScalar(w), top.multiplyScalar(w), n.clone().multiplyScalar(0.7).add(V((p.x - x) / s * 0.7, 0.3 + (p.y - h) / s * 0.5, (p.z - z) / s * 0.7)).normalize(), [shade, shade, shade * 0.94]);
     }
   }
+}
+export function conifer(b: Builder, x: number, z: number, s: number, seed: number) {
+  const h = 2.8 * s, r = (k: number) => hash2(k, seed, 57);
+  b.lathe('holz', x, 0, z, [[0.09 * s, 0], [0.05 * s, 0.1 * s], [0.012 * s, h * 0.95]], 7, hex(0x55453a));
+  const rows = 11;
+  for (let l = 0; l < rows; l++) {
+    const t = l / rows, y = h * (0.13 + t * 0.8), w = 0.74 * s * Math.pow(1 - t * 0.93, 0.85), n = l > 8 ? 4 : 6;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * 6.283 + r(l * 7 + k) * 0.6 + l * 1.7, len = w * (0.8 + r(l * 11 + k + 70) * 0.35), droop = 0.16 + (1 - t) * 0.22 + r(l + k * 5) * 0.12;
+      const out = V(Math.cos(a), -droop, Math.sin(a)).normalize(), side = V(-Math.sin(a), 0, Math.cos(a));
+      const sh = (0.52 + t * 0.5) * (0.85 + r(l * 3 + k + 40) * 0.3);
+      // uv: oben im Muster ist die Astspitze
+      b.card('nadel', V(x, y + len * 0.05, z).addScaledVector(out, len * 0.52), side.multiplyScalar(-len * 0.46), out.clone().multiplyScalar(len * 0.52), V(Math.cos(a) * 0.75, 0.75, Math.sin(a) * 0.75).normalize(), [sh, sh, sh]);
+    }
+  }
+  for (const a of [0, 1.57]) b.card('nadel', V(x, h * 0.94, z), V(Math.cos(a), 0, Math.sin(a)).multiplyScalar(0.1 * s), V(0, h * 0.09, 0), V(Math.sin(a), 0.6, Math.cos(a)).normalize(), [1, 1, 1]);
 }
 
 /** Drehende Teile je Gebäudeart */

@@ -13,6 +13,7 @@ import { getWorld, N, noise, OLD_HARBOR } from '../sim/world';
 import { Builder, hex, materials, WIND, type Mat } from './builder';
 import { Life } from './life';
 import { buildDam, DAM_ARC, DAM_Z } from './dam';
+import { AoPass } from './ao';
 import { boat, buildingModel, conifer, freighter, leafTree, VARIANTS, zeppelin, type Model } from './models';
 import { doorTile, Terrain } from './terrain';
 import { softSprite } from './textures';
@@ -25,12 +26,12 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const UP = V(0, 1, 0);
 
 interface Proto { mats: { mat: Mat; mesh: THREE.InstancedMesh }[]; cap: number; model: Model }
-/** Bildabstimmung: etwas mehr Farbe und Tiefe, sanfter Rand */
+/** Bildabstimmung nach der Filmkurve: Kontrast, kühle Schatten, warme Lichter, sanfter Rand */
 const GRADE = {
   uniforms: { tDiffuse: { value: null } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 t = texture2D(tDiffuse, vUv); vec3 c = t.rgb; float l = dot(c, vec3(0.299, 0.587, 0.114)), s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
-    c = mix(vec3(l), c, 1.0 + 0.30 * (1.0 - s) * smoothstep(0.05, 0.45, l) - 0.22 * smoothstep(0.30, 0.05, l)); c = mix(c, c * c * (3.0 - 2.0 * c), 0.22); c *= mix(vec3(0.985, 1.0, 1.02), vec3(1.03, 1.005, 0.965), smoothstep(0.15, 0.8, l));
+    c = mix(vec3(l), c, 1.30 - 0.15 * smoothstep(0.30, 0.05, l) - 0.25 * s); c = clamp(c, 0.0, 1.0); c = mix(c, c * c * (3.0 - 2.0 * c), 0.80); c *= mix(vec3(1.0, 1.0, 1.0), vec3(1.035, 1.005, 0.955), smoothstep(0.10, 0.75, l));
     vec2 q = vUv - 0.5; c *= 1.0 - dot(q, q) * 0.28; gl_FragColor = vec4(c, t.a); }`,
 };
 const SMOKE_MAX = 420, PUFFS = 12;
@@ -43,7 +44,7 @@ export class View {
   private water!: Water;
   private sky = new Sky();
   private sun = new THREE.DirectionalLight(0xffffff, 4);
-  private hemi = new THREE.HemisphereLight(0xbfd4e6, 0x6d6250, 0.5);
+  private hemi = new THREE.HemisphereLight(0xcdd3d6, 0x7a6a50, 0.5);
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
   private dam = buildDam();
@@ -126,17 +127,23 @@ export class View {
     this.sun.shadow.mapSize.set(size, size);
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
+    for (const p of this.composer?.passes ?? []) p.dispose();
     this.composer?.dispose();
     this.composer = null;
     if (q !== 'niedrig') {
-      const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: q === 'hoch' ? 4 : 2 });
+      const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: q === 'hoch' ? 4 : 2, depthTexture: new THREE.DepthTexture(2, 2, THREE.UnsignedIntType) });
       this.composer = new EffectComposer(this.renderer, rt);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.composer.addPass(new AoPass(this.camera, q === 'hoch' ? 16 : 10, q === 'hoch' ? 1 / Math.max(1, this.renderer.getPixelRatio()) : 0.6));
       this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.16, 0.7, 1.6);
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
       this.composer.addPass(new ShaderPass(GRADE));
     }
+    // Mit Nachbearbeitung eine weiche Filmkurve, ohne sie die kräftigere
+    this.renderer.toneMapping = q === 'niedrig' ? THREE.ACESFilmicToneMapping : THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = q === 'niedrig' ? 0.62 : 0.80;
+    this.sun.shadow.radius = q === 'hoch' ? 2.2 : 1.4;
     this.seenTreeDay = -99;
     this.resize();
   }
@@ -154,7 +161,7 @@ export class View {
     const t = (s.day % DAYS_PER_YEAR) / DAYS_PER_YEAR; // 0 Frühlingsbeginn
     const bump = (c: number, w: number) => Math.max(0, 1 - Math.abs(((t - c + 1.5) % 1) - 0.5) / w);
     const summer = bump(0.37, 0.4), winter = bump(0.86, 0.135), autumn = bump(0.63, 0.24);
-    const el = THREE.MathUtils.degToRad(33 + summer * 17 - winter * 8), az = THREE.MathUtils.degToRad(138);
+    const el = THREE.MathUtils.degToRad(31 + summer * 12 - winter * 7), az = THREE.MathUtils.degToRad(138);
     this.winter = Math.min(1, winter * 1.5);
     this.sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
     const u = this.sky.material.uniforms;
@@ -173,8 +180,8 @@ export class View {
     (leaf.laub as THREE.MeshStandardMaterial).color.setRGB(1 + autumn * 1.0 + winter * 0.35, 1 - autumn * 0.18 - winter * 0.1, 1 - autumn * 0.45 + winter * 0.5);
     WIND.snow.value = Math.min(1, winter * 1.6);
     const spring = Math.max(0, 1 - t / 0.27);
-    (leaf.korn as THREE.MeshStandardMaterial).color.setRGB(1 - spring * 0.45 - winter * 0.35, 1 - winter * 0.4, 1 - spring * 0.4 - winter * 0.3);
-    (leaf.gras as THREE.MeshStandardMaterial).color.setRGB(1 + autumn * 0.45, 1 + autumn * 0.05, 1 - autumn * 0.15);
+    (leaf.korn as THREE.MeshStandardMaterial).color.setRGB(0.92 - spring * 0.40 - winter * 0.30, 0.95 - winter * 0.36, 1.15 - spring * 0.5 - winter * 0.4);
+    (leaf.gras as THREE.MeshStandardMaterial).color.setRGB(1.25 + autumn * 0.5, 1.3 + autumn * 0.05, 1.15 - autumn * 0.15);
     const key = Math.floor(t * 12);
     if (key !== this.envSeason) {
       this.envSeason = key;

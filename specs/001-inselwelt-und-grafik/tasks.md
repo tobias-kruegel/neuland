@@ -29,7 +29,7 @@
 ## Phase 5: Prüfung
 
 - [x] T012 Tests FR-002, FR-004, FR-005, SC-002 in tests/sim.test.ts
-- [x] T013 SC-001: `npm run e2e -- anordnung` und `-- spaet` messen Full HD auf „hoch“ (gemessen: über 200 Bilder/s mit RTX 4070 SUPER)
+- [x] T013 SC-001: `npm run e2e -- tempo` misst Full HD auf „hoch“ (gemessen: über 100 Bilder/s mit RTX 4070 SUPER)
 - [x] T014 SC-003: Fertiger Build nach 1,6 s bedienbar (gemessen, lokal)
 - [x] T015 SC-004: `dist/` enthält nur Programm, Stil und zwei freie Schriften
 - [ ] T016 Offen: SC-001 auf schwächeren Grafikkarten nicht gemessen

@@ -16,7 +16,9 @@ export function tfbm(x: number, y: number, period: number, seed: number, oct = 5
   return s;
 }
 /** Vier Detailkanäle fürs Gelände: Gras, Sandrippel, Fels, feine Körnung. */
+let detail: THREE.DataTexture | null = null;
 export function terrainDetail(size = 512): THREE.DataTexture {
+  if (detail) return detail;
   const d = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
@@ -34,7 +36,7 @@ export function terrainDetail(size = 512): THREE.DataTexture {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
-  return t;
+  return (detail = t);
 }
 /** Wellen: Normalen in RG, Schaummuster in B. */
 export function waterNormals(size = 512): THREE.DataTexture {
@@ -126,24 +128,31 @@ export const cobble = () => surface(256, (u, v) => {
 
 /** Laub- oder Nadelbüschel mit Transparenz. */
 export function foliage(kind: 'laub' | 'nadel' | 'korn' | 'gras'): THREE.Texture {
-  const S = 256, c = document.createElement('canvas');
+  const S = kind === 'laub' || kind === 'nadel' ? 512 : 256, c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d')!;
   let k = 1;
   const r = () => hash2(k++, 17, kind.length * 13);
   if (kind === 'laub') {
-    for (let i = 0; i < 330; i++) {
-      const a = r() * 6.283, d = Math.pow(r(), 0.6) * 112, x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d, l = 26 + r() * 40 - (y - 128) * 0.12;
-      g.fillStyle = `hsl(${72 + r() * 24} ${26 + r() * 16}% ${l * 0.66}%)`;
-      g.save(); g.translate(x, y); g.rotate(r() * 6.28); g.beginPath(); g.ellipse(0, 0, 8 + r() * 4, 4 + r() * 2, 0, 0, 7); g.fill(); g.restore();
+    // Zweige, daran kleine Blätter in unregelmäßigen Büscheln; von hinten dunkel nach vorn hell
+    const twigs = Array.from({ length: 26 }, () => { const a = r() * 6.283, d = 90 + r() * 140; return [Math.cos(a) * d, Math.sin(a) * d]; });
+    g.strokeStyle = 'hsl(30 18% 16%)'; g.lineWidth = 3;
+    for (const [x, y] of twigs) { g.beginPath(); g.moveTo(256, 256); g.quadraticCurveTo(256 + x * 0.5 + y * 0.12, 256 + y * 0.5 - x * 0.12, 256 + x * 0.92, 256 + y * 0.92); g.stroke(); }
+    for (let i = 0; i < 1500; i++) {
+      const [tx, ty] = twigs[Math.floor(r() * 26)], f = 0.12 + Math.sqrt(r()) * 0.88, x = 256 + tx * f + (r() - 0.5) * 52, y = 256 + ty * f + (r() - 0.5) * 52, l = 13 + (i / 1500) * 17 + r() * 13 - (y - 256) * 0.025;
+      g.fillStyle = `hsl(${70 + r() * 28} ${24 + r() * 18}% ${l}%)`;
+      g.save(); g.translate(x, y); g.rotate(r() * 6.28); g.beginPath(); g.ellipse(0, 0, 9 + r() * 5, 4 + r() * 2.5, 0, 0, 7); g.fill(); g.restore();
     }
   } else if (kind === 'nadel') {
-    for (let b = 0; b < 15; b++) {
-      const y = 22 + b * 15, w = 118 * (0.35 + 0.65 * (b / 14));
-      for (let i = 0; i < 70; i++) {
-        const s = r() < 0.5 ? -1 : 1, x = 128 + s * r() * w, yy = y + Math.abs(x - 128) * 0.24 + r() * 9;
-        g.strokeStyle = `hsl(${118 + r() * 26} ${24 + r() * 16}% ${13 + r() * 17}%)`; g.lineWidth = 2.2;
-        g.beginPath(); g.moveTo(x, yy); g.lineTo(x + s * (5 + r() * 9), yy + 5 + r() * 9); g.stroke();
+    // Hauptast mit hängenden Seitenzweigen voller Nadeln
+    g.strokeStyle = 'hsl(28 22% 17%)'; g.lineWidth = 5; g.beginPath(); g.moveTo(256, 20); g.lineTo(256, 505); g.stroke();
+    for (let b = 0; b < 30; b++) {
+      const side = b % 2 ? 1 : -1, y = 26 + b * 15, w = 236 * (0.22 + 0.78 * Math.min(1, b / 22)) * (0.75 + r() * 0.25);
+      g.strokeStyle = 'hsl(28 20% 15%)'; g.lineWidth = 2; g.beginPath(); g.moveTo(256, y); g.lineTo(256 + side * w, y + w * 0.34); g.stroke();
+      for (let i = 0; i < 105; i++) {
+        const f = i / 105, x = 256 + side * w * f, yy = y + w * 0.34 * f, k = i % 2 ? 1 : -1, n = 11 + r() * 9;
+        g.strokeStyle = `hsl(${104 + r() * 32} ${20 + r() * 16}% ${11 + r() * 15 + f * 6}%)`; g.lineWidth = 1.8;
+        g.beginPath(); g.moveTo(x, yy); g.lineTo(x + side * n * 0.7, yy + k * n * 0.75 + 3); g.stroke();
       }
     }
   } else if (kind === 'gras') {
