@@ -17,7 +17,7 @@ TypeScript, three.js, eigene Shader. Keine neue Abhängigkeit, keine Bild- oder 
 - **Alterung am Standort**: Das Muster folgt der Weltposition, deshalb gleicht kein Haus dem anderen, obwohl alle eine Vorlage teilen.
 - **Fenster im Shader**: Raum, Vorhang und Rollo kosten keine zusätzlichen Flächen.
 - **Bäume** aus vielen kleinen Büscheln; das Muster gleicht den Dichteverlust in der Ferne aus.
-- **Verworfen:** Fototexturen und fertige Modelle (Prinzip I).
+- **Verworfen:** Fototexturen und fertige Modelle (Prinzip I). Fototexturen sind seit 010 erlaubt.
 
 ## Constitution Check
 

@@ -35,4 +35,4 @@ npm run e2e
 
 ## Rechte
 
-Alle Bilder, Modelle, Muster und Klänge erzeugt das Programm selbst. Verwendete freie Software und Schriften stehen in [THIRD_PARTY.md](THIRD_PARTY.md). „Neue Ufer“ ist ein Arbeitstitel; vor einer Veröffentlichung sollte jemand prüfen, ob der Name als Marke frei ist.
+Modelle und Klänge erzeugt das Programm selbst. Die Oberflächen nutzen freie CC0-Fotos von Poly Haven (`node scripts/texturen.mjs` bereitet sie auf). Verwendete Fotos, Software und Schriften stehen in [THIRD_PARTY.md](THIRD_PARTY.md). „Neue Ufer“ ist ein Arbeitstitel; vor einer Veröffentlichung sollte jemand prüfen, ob der Name als Marke frei ist.

@@ -65,7 +65,7 @@ Laubbäume haben lockere Kronen mit Ästen, Fichten hängende Zweige, Wiesen ver
 - **FR-006**: Hinter Fenstern MÜSSEN Räume, Vorhänge oder Rollos zu sehen sein; Scheiben MÜSSEN den Himmel verschieden spiegeln.
 - **FR-007**: Bäume MÜSSEN unregelmäßige Kronen mit Ästen haben und Sonnenlicht durchscheinen lassen.
 - **FR-008**: Wiesen MÜSSEN Flecken verschieden hohen Grases zeigen.
-- **FR-009**: Alle Muster und Modelle MÜSSEN weiter vom Spiel selbst erzeugt werden.
+- **FR-009**: Alle Modelle MÜSSEN weiter vom Spiel selbst erzeugt werden. (Muster: abgelöst durch 010)
 
 ## Success Criteria *(mandatory)*
 

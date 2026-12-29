@@ -176,6 +176,15 @@ const parts = {
     ok('009: Raumschatten auf mittel und hoch, niedrig bleibt schlank', !steps.niedrig && steps.mittel && steps.hoch, steps);
     ok('Keine Fehler in der Konsole', !errors.length, errors);
   },
+  async texturen() {
+    const { p, errors, outside } = await open(), { ok, s } = tool('texturen', p);
+    const n = await s(async () => (await import('/src/render/photos.ts')).photoCount());
+    ok('010 FR-001/002: alle 18 Texturdateien geladen', n === 18, n); ok('010 FR-005: nichts von fremden Servern', !outside.length, outside); ok('Keine Fehler in der Konsole', !errors.length, errors);
+    const c = await browser.newContext({ viewport: { width: 1280, height: 720 } }), q = await c.newPage(), broken = []; q.on('pageerror', (e) => broken.push(e.message));
+    await c.route('**/*.webp*', (r) => (r.request().resourceType() === 'image' ? r.abort() : r.continue())); await q.goto(url);
+    await q.waitForFunction(() => window.app?.view.frames > 5, null, { timeout: 30000 }); const m = await q.evaluate(async () => (await import('/src/render/photos.ts')).photoCount());
+    await q.screenshot({ path: 'e2e-bilder/texturen-ersatz.png' }); ok('010 FR-006: startet auch ohne Texturen', m === 0 && !broken.length, { m, broken });
+  },
   // Läuft nach den anderen allein, sonst messen sich die Teile gegenseitig
   async tempo() {
     const { p } = await open({ width: 1920, height: 1080 }), { ok, s, b } = tool('tempo', p); await b('Neues Spiel').click();

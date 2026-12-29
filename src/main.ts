@@ -4,9 +4,11 @@ import '@fontsource/limelight/400.css';
 import './ui/style.css';
 import { GAME_NAME } from './config/identity';
 import { App } from './ui/app';
+import { loadPhotos } from './render/photos';
 
 const root = document.getElementById('app')!;
 document.title = GAME_NAME;
+await loadPhotos();
 try {
   const app = new App(root);
   if (import.meta.env.DEV) (window as unknown as { app: App }).app = app;

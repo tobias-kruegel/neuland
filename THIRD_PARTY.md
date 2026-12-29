@@ -1,14 +1,33 @@
 # Fremdkomponenten
 
-Alle Bilder, Modelle, Muster, Symbole, Texte und Klänge des Spiels sind eigens dafür entstanden und werden vom Programm selbst erzeugt. Es enthält keine fremden Bild-, Modell- oder Tondateien. Ausgeliefert werden nur diese freien Komponenten:
+Modelle, Symbole, Texte und Klänge des Spiels sind eigens dafür entstanden. Es enthält keine fremden Modell- oder Tondateien. Ausgeliefert werden nur diese freien Komponenten:
 
 | Komponente | Zweck | Lizenz |
 |---|---|---|
 | three.js | 3D-Darstellung | MIT |
 | Josefin Sans | Schrift der Oberfläche | SIL Open Font License 1.1 |
 | Limelight | Schrift der Überschriften | SIL Open Font License 1.1 |
+| Fototexturen von Poly Haven | Oberflächen von Gebäuden und Boden | CC0 1.0 |
 
 Nur zum Entwickeln, nicht im Spiel enthalten: Vite, Vitest, TypeScript, Playwright.
+
+## Fototexturen
+
+Alle Fotos stammen von Poly Haven und stehen unter [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/): Nutzung, Änderung und Weitergabe sind ohne Bedingungen erlaubt, auch gewerblich. Geprüft am 29.12.2026 auf [polyhaven.com/license](https://polyhaven.com/license). `scripts/texturen.mjs` hat sie verkleinert und in Farbe und Kontrast angepasst; sie liegen in `src/assets/texturen/`.
+
+| Datei | Original | Lizenz |
+|---|---|---|
+| `putz` | [white_stucco_02](https://polyhaven.com/a/white_stucco_02) | CC0 1.0 |
+| `ziegel` | [brick_wall_006](https://polyhaven.com/a/brick_wall_006) | CC0 1.0 |
+| `dach` | [ceramic_roof_01](https://polyhaven.com/a/ceramic_roof_01) | CC0 1.0 |
+| `holz` | [old_planks_02](https://polyhaven.com/a/old_planks_02) | CC0 1.0 |
+| `beton` | [concrete_wall_008](https://polyhaven.com/a/concrete_wall_008) | CC0 1.0 |
+| `metall` | [corrugated_iron_02](https://polyhaven.com/a/corrugated_iron_02) | CC0 1.0 |
+| `pflaster` | [cobblestone_floor_08](https://polyhaven.com/a/cobblestone_floor_08) | CC0 1.0 |
+| `gras` | [leafy_grass](https://polyhaven.com/a/leafy_grass) | CC0 1.0 |
+| `sand` | [coast_sand_04](https://polyhaven.com/a/coast_sand_04) | CC0 1.0 |
+| `fels` | [rock_face_03](https://polyhaven.com/a/rock_face_03) | CC0 1.0 |
+| `erde` | [brown_mud_dry](https://polyhaven.com/a/brown_mud_dry) | CC0 1.0 |
 
 ## three.js
 

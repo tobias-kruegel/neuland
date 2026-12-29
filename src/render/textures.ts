@@ -1,4 +1,4 @@
-/** Alle Oberflächenmuster entstehen hier per Code; es gibt keine Bilddateien (Verfassung I). */
+/** Per Code erzeugte Muster: Bewuchs, Wasser, Geländeflecken und der Ersatz, falls eine Fototextur fehlt (photos.ts). */
 import * as THREE from 'three';
 import { hash2 } from '../sim/rng';
 

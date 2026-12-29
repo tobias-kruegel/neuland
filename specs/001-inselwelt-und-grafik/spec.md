@@ -94,7 +94,7 @@ Ich wähle eine Grafikstufe, die zu meinem Rechner passt.
 - **FR-013**: Jahreszeiten MÜSSEN Licht, Bewuchs und Schnee beeinflussen.
 - **FR-014**: Die Kamera MUSS mit Maus, Tastatur und Berührung steuerbar sein.
 - **FR-015**: Es MUSS drei Grafikstufen geben (niedrig, mittel, hoch), die während des Spiels wechselbar sind.
-- **FR-016**: Sämtliche Bilder, Modelle und Muster MÜSSEN vom Spiel selbst erzeugt werden; fremde Bild- oder Modelldateien sind ausgeschlossen.
+- **FR-016**: Modelle und Muster MÜSSEN vom Spiel selbst erzeugt werden; ausgenommen sind CC0-Fototexturen für Oberflächen (siehe 010). Fremde Modelldateien sind ausgeschlossen.
 - **FR-017**: Ohne 3D-Unterstützung MUSS das Spiel eine verständliche Meldung zeigen.
 
 ### Key Entities
@@ -110,7 +110,7 @@ Ich wähle eine Grafikstufe, die zu meinem Rechner passt.
 - **SC-001**: Auf einem Rechner mit eigener Grafikkarte läuft die Karte in Full HD auf Stufe „hoch“ mit mindestens 45 Bildern je Sekunde.
 - **SC-002**: Von −38 m bis −60 m wächst die trockene Fläche um mindestens 50 %.
 - **SC-003**: Ein neues Spiel ist nach höchstens 10 Sekunden bedienbar.
-- **SC-004**: Die Prüfung aller ausgelieferten Dateien findet keine fremden Bilder, Modelle oder Klänge.
+- **SC-004**: Die Prüfung aller ausgelieferten Dateien findet keine fremden Modelle oder Klänge und nur Bilder, die mit Quelle und Lizenz in `THIRD_PARTY.md` stehen.
 
 ## Assumptions
 

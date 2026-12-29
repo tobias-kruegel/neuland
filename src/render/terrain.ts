@@ -5,6 +5,7 @@ import type { GameState } from '../sim/types';
 import { getWorld, heightAt, N, smooth } from '../sim/world';
 import { HALF, M, TILE, tx, wx } from './units';
 import { cobble, terrainDetail } from './textures';
+import { GROUND_MEAN, groundPhoto, photo } from './photos';
 import { buildNet } from './roads';
 import { canAuction, DRY_SHARE } from '../sim/auction';
 import { PARTIES } from '../sim/data';
@@ -17,10 +18,14 @@ const OW = (OX1 - OX0) / OSTEP + 1, OH = (OZ1 - OZ0) / OSTEP + 1;
 const MASK = 1024;
 
 const COMMON = /* glsl */ `
-uniform sampler2D uDetail, uMask, uParcels, uRoads, uCobble;
+uniform sampler2D uDetail, uMask, uParcels, uRoads, uCobble, uGrass, uSand, uRock, uEarth;
 uniform float uSea, uSnow, uAutumn, uOverlay, uYear, uClock;
 varying vec3 vW;
 vec4 det(vec2 p){ return texture2D(uDetail, p); }
+/** Foto als Faktor um 1; die zweite, gedrehte Lage bricht die Wiederholung. */
+vec3 pic(sampler2D t, vec2 p){ return (texture2D(t, p).rgb * 0.62 + texture2D(t, mat2(0.80, 0.60, -0.60, 0.80) * p * 0.29 + 0.4).rgb * 0.38) * ${(1 / GROUND_MEAN).toFixed(3)}; }
+float lum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+vec3 rockPic(vec3 w, vec3 aw){ return pic(uRock, w.zy * 0.13) * aw.x + pic(uRock, w.xz * 0.13) * aw.y + pic(uRock, w.xy * 0.13) * aw.z; }
 struct Ground { vec3 c; float rough; float green; float rock; float flatter; float pave; };
 /** Abstand zur Wegmitte; y: 1 = gepflastert */
 vec2 roadAt(vec2 p){
@@ -46,12 +51,14 @@ Ground ground(vec3 w, vec3 n){
   float strata = det(vec2(w.y * 0.05 + big.r * 0.15, 0.5)).b;
   vec3 rock = mix(vec3(0.10,0.092,0.084), vec3(0.40,0.36,0.30), smoothstep(0.1, 0.9, rk * 0.8 + rk2 * 0.4)) * (0.62 + strata * 0.7) * vec3(0.66, 0.62, 0.56);
   rock = mix(rock, vec3(0.13,0.15,0.07), smoothstep(0.5, 0.72, mid.r) * n.y * 0.45);
+  rock *= rockPic(w, aw) * mix(vec3(1.0), pic(uRock, w.zy * 0.028) * aw.x + pic(uRock, w.xz * 0.028) * aw.y + pic(uRock, w.xy * 0.028) * aw.z, 0.85);
   // Meeresboden: Schlick, Sand, Salzkruste
   vec3 mud = mix(vec3(0.17,0.14,0.105), vec3(0.33,0.275,0.20), mid.g * 0.6 + fine.g * 0.45);
   vec3 sand = mix(vec3(0.37,0.30,0.205), vec3(0.58,0.485,0.345), mid.g * 0.5 + fine.g * 0.35 + fine.a * 0.25);
   vec3 bed = mix(mud, sand, smoothstep(0.35, 0.72, big.r * 0.7 + mid.a * 0.5));
   float salt = smoothstep(0.56, 0.74, big.g * 0.5 + mid.r * 0.6) * smoothstep(1.0, 4.0, above) * (1.0 - smoothstep(9.0, 17.0, above));
   bed = mix(bed, vec3(0.74,0.72,0.67) * (0.8 + fine.b * 0.25), salt * 0.62);
+  bed *= mix(vec3(1.0), pic(uSand, w.xz * 0.30), 0.9);
   bed = mix(bed, rock, smoothstep(13.0, 26.0, above + (mid.b - 0.4) * 12.0) * 0.85);
   // Gras: erobert den Boden mit den Jahren
   float gn = big.r * 0.55 + mid.r * 0.55;
@@ -61,6 +68,7 @@ Ground ground(vec3 w, vec3 n){
   float tall = smoothstep(0.50, 0.64, det(w.xz * 0.019 + 0.6).r * 0.7 + fine.a * 0.3); // höhere Wiese in Flecken
   grassA *= mix(vec3(1.0), vec3(0.70, 0.74, 0.62), tall);
   vec3 grass = mix(grassA, grassB, smoothstep(0.42, 0.72, big.a * 0.6 + mid.a * 0.5) * 0.50 + uAutumn * 0.4);
+  grass *= pic(uGrass, w.xz * 0.36);
   float green = smoothstep(5.0, 19.0, above + (gn - 0.5) * 20.0);
   green *= 1.0 - smoothstep(0.16, 0.34, steep + (mid.b - 0.4) * 0.16);
   vec3 c = mix(bed, grass, green);
@@ -68,14 +76,16 @@ Ground ground(vec3 w, vec3 n){
   c = mix(c, rock, rocky);
   float r = mix(0.93, 0.86, rocky);
   vec4 micro = det(w.xz * 1.15);
-  c *= 0.62 + micro.r * 0.42 + micro.a * 0.30;
+  c *= 0.80 + micro.r * 0.22 + micro.a * 0.15;
   // Hof- und Wegflächen
   vec2 uv = (w.xz / ${(TILE * N).toFixed(1)}) + 0.5;
   vec4 mk = (uv.x > 0.0 && uv.x < 1.0 && uv.y > 0.0 && uv.y < 1.0) ? texture2D(uMask, uv) : vec4(0.0);
   float edge = (fine.a - 0.5) * 0.5 + (mid.a - 0.5) * 0.4;
   vec3 dirt = mix(vec3(0.26,0.20,0.14), vec3(0.45,0.37,0.27), fine.a * 0.7 + mid.g * 0.3);
+  vec3 earth = pic(uEarth, w.xz * 0.42);
+  dirt *= earth;
   c = mix(c, dirt, smoothstep(0.3, 0.62, mk.g + edge) * 0.8);
-  vec3 road = mix(vec3(0.27,0.235,0.185), vec3(0.45,0.39,0.305), fine.b * 0.6 + fine.a * 0.5);
+  vec3 road = mix(vec3(0.27,0.235,0.185), vec3(0.45,0.39,0.305), fine.b * 0.6 + fine.a * 0.5) * mix(vec3(1.0), earth, 0.8);
   float rd = smoothstep(0.42, 0.58, mk.r + edge * 0.35);
   c = mix(c, road, rd);
   vec2 rw = roadAt(w.xz);
@@ -131,11 +141,12 @@ float relief(vec3 w, vec3 n, Ground g){
   vec4 f = det(w.xz * 0.21), m = det(w.xz * 0.045 + 0.3);
   float soft = mix(f.g * 0.22 + m.g * 0.55 + f.a * 0.35, f.r * 0.8 + m.r * 1.3, g.green);
   if (g.pave > 0.02) { vec2 q = roadAt(w.xz); float st = q.x < 0.6 ? texture2D(uCobble, w.xz * 1.5).g * 0.11 : q.x < 0.66 ? 0.5 : 0.44; soft = mix(soft, st, g.pave); return soft * mix(g.flatter, 1.0, g.pave); }
+  soft += mix(lum(texture2D(uSand, w.xz * 0.30).rgb) * 0.9, lum(texture2D(uGrass, w.xz * 0.36).rgb) * 1.1, g.green);
   if (g.rock < 0.02) return soft * g.flatter;
   vec3 aw = abs(n); aw /= aw.x + aw.y + aw.z;
   float k = det(w.zy * 0.06).b * aw.x + det(w.xz * 0.06).b * aw.y + det(w.xy * 0.06).b * aw.z;
   float k2 = det(w.zy * 0.24 + 0.5).b * aw.x + det(w.xz * 0.24).b * aw.y + det(w.xy * 0.24 + 0.2).b * aw.z;
-  return mix(soft, k * 9.0 + k2 * 2.6, g.rock) * g.flatter;
+  return mix(soft, k * 7.0 + k2 * 1.4 + lum(rockPic(w, aw)) * 1.1, g.rock) * g.flatter;
 }`;
 
 export class Terrain {
@@ -165,7 +176,8 @@ export class Terrain {
     this.parcelTex = new THREE.CanvasTexture(this.parcelCanvas);
     this.parcelTex.flipY = false; this.parcelTex.colorSpace = THREE.SRGBColorSpace; this.parcelTex.anisotropy = 8;
     this.uniforms = {
-      uDetail: { value: terrainDetail() }, uMask: { value: this.maskTex }, uParcels: { value: this.parcelTex }, uRoads: { value: this.roadTex }, uCobble: { value: cobble().map }, uClock: { value: 0 },
+      uDetail: { value: terrainDetail() }, uMask: { value: this.maskTex }, uParcels: { value: this.parcelTex }, uRoads: { value: this.roadTex }, uCobble: { value: photo('pflaster', cobble).map },
+      uGrass: { value: groundPhoto('gras') }, uSand: { value: groundPhoto('sand') }, uRock: { value: groundPhoto('fels') }, uEarth: { value: groundPhoto('erde') }, uClock: { value: 0 },
       uSea: { value: -38 }, uSnow: { value: 0 }, uAutumn: { value: 0 }, uOverlay: { value: 0 }, uYear: { value: 0 },
     };
     const mat = this.material();

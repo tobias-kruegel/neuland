@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import * as T from './textures';
+import { photo } from './photos';
 
 export type Mat = 'putz' | 'ziegel' | 'dach' | 'holz' | 'beton' | 'metall' | 'glas' | 'farbe' | 'pflaster' | 'salz' | 'wasser' | 'korn' | 'laub' | 'nadel' | 'stoff' | 'lack' | 'fahne' | 'gras';
-const TILE_SIZE: Record<Mat, number> = { putz: 3, ziegel: 0.52, dach: 0.85, holz: 1.1, beton: 7, metall: 2, glas: 1, farbe: 1, pflaster: 0.95, salz: 2, wasser: 2, korn: 1, laub: 1, nadel: 1, stoff: 2, lack: 1, fahne: 1, gras: 1 };
+const TILE_SIZE: Record<Mat, number> = { putz: 1.6, ziegel: 1.0, dach: 0.95, holz: 1.0, beton: 3.4, metall: 2, glas: 1, farbe: 1, pflaster: 0.95, salz: 2, wasser: 2, korn: 1, laub: 1, nadel: 1, stoff: 2, lack: 1, fahne: 1, gras: 1 };
 /** Gemeinsame Uhr für alles, was sich im Wind bewegt. */
 export const WIND: { time: THREE.IUniform<number>; force: THREE.IUniform<number>; snow: THREE.IUniform<number> } = { time: { value: 0 }, force: { value: 1 }, snow: { value: 0 } };
 
@@ -21,9 +22,9 @@ export function materials(): Record<Mat, THREE.Material> {
     return m;
   };
   mats = {
-    putz: old(std({ ...T.plaster(), roughness: 0.92 }), [0.26, 0.30, 0]), ziegel: old(std({ ...T.brick(), roughness: 0.9 }), [0.42, 0.30, 0]), dach: old(std({ ...T.roofTiles(), roughness: 0.82 }), [0.55, 0.12, 0.30], true),
-    holz: old(std({ ...T.planks(), roughness: 0.88 }), [0.40, 0.25, 0], true), beton: old(std({ ...T.concrete(), roughness: 0.93 }), [0.28, 0.28, 0], true), metall: old(std({ ...T.metal(), roughness: 0.6, metalness: 0.45, envMapIntensity: 0.8 }), [0.35, 0.30, 0]),
-    glas: glass(std({ color: 0x2a3a44, roughness: 0.05, metalness: 0.0, envMapIntensity: 2.2 })), farbe: std({ roughness: 0.6 }), pflaster: snowy(std({ ...T.cobble(), roughness: 0.88 })),
+    putz: old(std({ ...photo('putz', T.plaster), roughness: 0.92 }), [0.26, 0.30, 0]), ziegel: old(std({ ...photo('ziegel', T.brick), roughness: 0.9 }), [0.42, 0.30, 0]), dach: old(std({ ...photo('dach', T.roofTiles), roughness: 0.82 }), [0.55, 0.12, 0.30], true),
+    holz: old(std({ ...photo('holz', T.planks), roughness: 0.88 }), [0.40, 0.25, 0], true), beton: old(std({ ...photo('beton', T.concrete), roughness: 0.93 }), [0.28, 0.28, 0], true), metall: old(std({ ...photo('metall', T.metal), roughness: 0.6, metalness: 0.45, envMapIntensity: 0.8 }), [0.35, 0.30, 0]),
+    glas: glass(std({ color: 0x2a3a44, roughness: 0.05, metalness: 0.0, envMapIntensity: 2.2 })), farbe: std({ roughness: 0.6 }), pflaster: snowy(std({ ...photo('pflaster', T.cobble), roughness: 0.88 })),
     salz: std({ color: 0xf2efe8, roughness: 0.65, ...{ normalMap: T.plaster().normalMap } }), wasser: std({ color: 0x55706c, roughness: 0.08, metalness: 0.1, envMapIntensity: 0.85 }),
     korn: leaf('korn'), laub: leaf('laub'), nadel: leaf('nadel'), stoff: std({ roughness: 0.7, side: THREE.DoubleSide }),
     lack: std({ roughness: 0.28, metalness: 0.15, envMapIntensity: 1.1 }), fahne: flag(std({ roughness: 0.8, side: THREE.DoubleSide })), gras: leaf('gras'),

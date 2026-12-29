@@ -4,8 +4,8 @@
 
 ### I. Nur Eigenes oder frei Lizenziertes
 Kein Bild, Klang, Text, Name, Logo und keine Schrift eines fremden Werks gelangt ins Projekt, außer unter einer Lizenz,
-die Nutzung und Weitergabe erlaubt. Landschaft, Gebäude, Oberflächenmuster und Geräusche MÜSSEN im Projekt selbst
-erzeugt werden (Code). Jede fremde Komponente MUSS mit Lizenz in `THIRD_PARTY.md` stehen. Namen bestehender Spiele
+die Nutzung und Weitergabe erlaubt. Landschaft, Gebäude, Figuren und Geräusche MÜSSEN im Projekt selbst erzeugt werden
+(Code). Für Oberflächen sind Fototexturen unter CC0 erlaubt, wenn die Lizenz an der Quelle geprüft ist. Jede fremde Komponente MUSS mit Lizenz in `THIRD_PARTY.md` stehen. Namen bestehender Spiele
 dürfen weder im Spiel noch als Bezeichnung von Spielteilen vorkommen. Figuren, Orte und Firmen sind frei erfunden.
 
 ### II. Anforderungen zuerst
@@ -45,4 +45,4 @@ Die Darstellung strebt glaubwürdiges Licht, Wasser und Material an. Eine Grafik
 Diese Grundsätze gehen anderen Dokumenten vor. Änderungen brauchen eine Begründung im Commit und eine neue Version:
 MAJOR bei gestrichenen, MINOR bei neuen Grundsätzen, PATCH bei Klarstellungen.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-27 | **Last Amended**: 2026-12-27
+**Version**: 1.1.0 | **Ratified**: 2026-12-27 | **Last Amended**: 2026-12-29
